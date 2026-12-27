@@ -58,6 +58,19 @@ const byId=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hh=m=>m==null?'—':Math.floor(Math.round(m)/60)+':'+String(Math.round(m)%60).padStart(2,'0');
 const stayDuration=m=>{if(!Number.isFinite(m)||m<0)return '—';const n=Math.round(m),h=Math.floor(n/60),mins=n%60;return h?(h+'h'+(mins?' '+mins+'m':'')):mins+'m';};
+// Overnight count is a local calendar-date difference, not elapsed UTC hours or a hotel reservation.
+function stayNights(s){
+ if(!s.valid)return '';
+ const a=String(s.arrival||'').slice(0,10),b=String(s.departure||'').slice(0,10);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!/^\d{4}-\d{2}-\d{2}$/.test(b))return '';
+ const nights=(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000;
+ if(!Number.isInteger(nights)||nights<0)return '';
+ return nights===0?'당일':nights+'박 '+(nights+1)+'일';
+}
+function stayPeriodCell(s){
+ const period=stayNights(s),hours=stayDuration(s.minutes);
+ return period?'<div class="date">'+esc(period)+'</div><div class="small">'+esc(hours)+'</div>':'<span class="date">'+esc(hours)+'</span>';
+}
 const period=n=>n==null?'기간 미확인':n===1?'당일':(n-1)+'박 '+n+'일';
 const span=(a,b)=>a&&b?(a===b?a:a+' ~ '+b):(a||'미확인')+' ~ '+(b||'미확인');
 let lastQuery=null,lastResult=null,busy=false,expanded=false,serial=0;
@@ -110,7 +123,7 @@ function todayKST(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seou
 const today=todayKST();byId('start').value=today.slice(0,7)+'-01';byId('end').value=today;
 function adjustEndDate(){
  const start=byId('start').value,end=byId('end');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||(end.value&&start<=end.value))return;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start))return;
  const year=Number(start.slice(0,4)),month=Number(start.slice(5,7));
  if(month<1||month>12)return;
  const d=new Date(0);d.setUTCFullYear(year,month,0);
@@ -184,8 +197,8 @@ function tripCard(t,q){
  const d=document.createElement('details');d.className='trip';
  const warnings=t.flags.concat(t.matchUncertain?['조회 기간 겹침 추정: 실제 일시 확인 필요']:[]);
  const legs=t.legs.map(l=>'<tr class="'+(legHit(l,q)?'hit':'')+'"><td>'+esc(l.no)+'</td><td>'+legClassification(l)+'</td><td>'+paxClassification(l)+'</td><td>'+esc((l.kind||((l.dep||'').startsWith('RK')&&(l.arr||'').startsWith('RK')?'국내':'미확인'))==='국내'?'-':l.paxCount==null?'—':l.paxCount)+'</td><td><b>'+esc(l.dep)+'</b><div class="small">'+esc(l.depIata)+'</div></td><td>'+dateCell(l.depLocal,l.outUTC)+'</td><td><b>'+esc(l.arr)+'</b><div class="small">'+esc(l.arrIata)+'</div></td><td>'+dateCell(l.arrLocal,l.inUTC)+'</td><td>'+hh(l.flight)+'</td><td>'+hh(l.block)+'</td><td class="crewcell">'+crewCell(l)+'</td><td class="fuelcell">'+fuelCell(l,'lbs')+'</td><td class="fuelcell">'+fuelCell(l,'usg')+'</td></tr>').join('');
- const stays=t.stays.map(s=>'<tr class="'+(stayHit(s,q)?'hit':'')+'"><td><b>'+esc(s.airport)+'</b><div class="small">'+esc(s.iata)+'</div></td><td>'+dateCell(s.arrival,s.arrUTC)+'</td><td>'+dateCell(s.departure,s.depUTC)+'</td><td class="date">'+stayDuration(s.minutes)+'</td><td>'+stayConnection(t,s)+'</td></tr>').join('');
- d.innerHTML='<summary><div class="trip-period"><div class="period">'+esc(span(t.start,t.end))+'</div><div class="small">'+esc(period(t.days))+'</div>'+(warnings.length?'<div class="warn">⚠ 확인 필요 / 예외 '+warnings.length+'건</div>':'')+'</div><div class="trip-aircraft"><span class="tail '+(t.tail==='HL8080'?'acj':'gulf')+'">'+esc(t.tail)+'</span><div class="small trip-number">TRIP '+esc(t.trip)+(t.flags.some(x=>x.startsWith('TRIP NO 재사용'))?' #'+esc(t.occ):'')+'</div></div><div class="trip-route"><div class="route">'+esc(t.route)+'</div><div class="subroute">'+esc(t.iataRoute)+'</div></div><div class="legs"><b>'+t.legs.length+' LEG</b></div><span class="chev">⌄</span></summary><div class="detail">'+(warnings.length?'<div class="notice warn">'+esc(warnings.join(' · '))+'</div>':'')+'<h3>LEG별 실제 운항 일시</h3><div class="tablewrap"><table><thead><tr><th>LEG</th><th>국내/국제</th><th>국제선 유형</th><th>PAX 수</th><th>DEP</th><th>Ramp-out</th><th>ARR</th><th>Ramp-in</th><th>FLT</th><th>BLOCK</th><th>CREW</th><th class="fuelhead" title="같은 항공기의 직전 도착 연료 대비 현재 출발 연료 증가분">급유량(lbs)</th><th class="fuelhead" title="6.7 lbs/US gal 기준 추정 환산량">급유량(USG)</th></tr></thead><tbody>'+legs+'</tbody></table></div><h3>공항별 실제 체류</h3>'+(stays?'<div class="tablewrap"><table><thead><tr><th>공항</th><th>도착 LOCAL / UTC</th><th>출발 LOCAL / UTC</th><th>체류 시간</th><th>도착편 / 출발편</th></tr></thead><tbody>'+stays+'</tbody></table></div>':'<p class="hint">연속 LEG가 없어 공항 체류 시간을 확정할 수 없습니다.</p>')+'<p class="hint">파란색 행: 조회 기간에 실제 현지 날짜가 겹치는 구간 또는 공항 체류. 마지막 도착 이후·첫 출발 이전의 개방형 체류는 포함하지 않습니다.</p></div>';
+ const stays=t.stays.map(s=>'<tr class="'+(stayHit(s,q)?'hit':'')+'"><td><b>'+esc(s.airport)+'</b><div class="small">'+esc(s.iata)+'</div></td><td>'+dateCell(s.arrival,s.arrUTC)+'</td><td>'+dateCell(s.departure,s.depUTC)+'</td><td>'+stayPeriodCell(s)+'</td><td>'+stayConnection(t,s)+'</td></tr>').join('');
+ d.innerHTML='<summary><div class="trip-period"><div class="period">'+esc(span(t.start,t.end))+'</div><div class="small">'+esc(period(t.days))+'</div>'+(warnings.length?'<div class="warn">⚠ 확인 필요 / 예외 '+warnings.length+'건</div>':'')+'</div><div class="trip-aircraft"><span class="tail '+(t.tail==='HL8080'?'acj':'gulf')+'">'+esc(t.tail)+'</span><div class="small trip-number">TRIP '+esc(t.trip)+(t.flags.some(x=>x.startsWith('TRIP NO 재사용'))?' #'+esc(t.occ):'')+'</div></div><div class="trip-route"><div class="route">'+esc(t.route)+'</div><div class="subroute">'+esc(t.iataRoute)+'</div></div><div class="legs"><b>'+t.legs.length+' LEG</b></div><span class="chev">⌄</span></summary><div class="detail">'+(warnings.length?'<div class="notice warn">'+esc(warnings.join(' · '))+'</div>':'')+'<h3>LEG별 실제 운항 일시</h3><div class="tablewrap"><table><thead><tr><th>LEG</th><th>국내/국제</th><th>국제선 유형</th><th>PAX 수</th><th>DEP</th><th>Ramp-out</th><th>ARR</th><th>Ramp-in</th><th>FLT</th><th>BLOCK</th><th>CREW</th><th class="fuelhead" title="같은 항공기의 직전 도착 연료 대비 현재 출발 연료 증가분">급유량(lbs)</th><th class="fuelhead" title="6.7 lbs/US gal 기준 추정 환산량">급유량(USG)</th></tr></thead><tbody>'+legs+'</tbody></table></div><h3>공항별 실제 체류</h3>'+(stays?'<div class="tablewrap"><table><thead><tr><th>공항</th><th>도착 LOCAL / UTC</th><th>출발 LOCAL / UTC</th><th title="실제 도착·다음 출발의 현지 날짜 차이와 실제 체류 시간">체류 기간 / 시간</th><th>도착편 / 출발편</th></tr></thead><tbody>'+stays+'</tbody></table></div>':'<p class="hint">연속 LEG가 없어 공항 체류 시간을 확정할 수 없습니다.</p>')+'<p class="hint">파란색 행: 조회 기간에 실제 현지 날짜가 겹치는 구간 또는 공항 체류. 마지막 도착 이후·첫 출발 이전의 개방형 체류는 포함하지 않습니다.</p></div>';
  return d;
 }
 function render(result,q){
