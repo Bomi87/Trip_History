@@ -40,7 +40,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <div><label for="tail">항공기</label><select id="tail"><option value="ALL">전체</option><option>HL8080</option><option>HL8372</option></select></div>
 <div><label for="airport">공항 ICAO / IATA</label><input id="airport" maxlength="4" placeholder="예: ANC / PANC"></div>
 </div>
-<div class="actions"><button class="primary" id="search" type="submit">조회</button><button class="outline" type="button" id="excel" disabled>Excel 다운로드</button><button class="outline" type="button" id="expand" disabled>전체 펼치기</button><span class="hint" id="message" role="status" aria-live="polite"></span></div>
+<div class="actions"><button class="primary" id="search" type="submit">조회</button><button class="outline" type="button" id="expand" disabled>전체 펼치기</button><span class="hint" id="message" role="status" aria-live="polite"></span></div>
 </form>
 </section>
 <div id="status" class="status"></div><div id="results"></div>
@@ -131,8 +131,8 @@ function adjustEndDate(){
 }
 function formQuery(){return {start:byId('start').value,end:byId('end').value,tail:byId('tail').value,airport:byId('airport').value.trim().toUpperCase()};}
 function say(text,error=false){const el=byId('message');el.textContent=text;el.classList.toggle('error',error);}
-function invalidate(){lastQuery=null;byId('excel').disabled=true;}
-function setBusy(v){busy=v;byId('search').disabled=v;byId('excel').disabled=v||!lastQuery;byId('expand').disabled=v||!lastResult?.trips?.length;}
+function invalidate(){lastQuery=null;}
+function setBusy(v){busy=v;byId('search').disabled=v;byId('expand').disabled=v||!lastResult?.trips?.length;}
 function within(x,q){return !!x&&x.slice(0,10)>=q.start&&x.slice(0,10)<=q.end;}
 function codeMatch(code,iata,q){return !q.airport||code===q.airport||iata===q.airport;}
 function legHit(l,q){return (codeMatch(l.dep,l.depIata,q)&&within(l.depLocal,q))||(codeMatch(l.arr,l.arrIata,q)&&within(l.arrLocal,q));}
@@ -251,18 +251,6 @@ byId('start').addEventListener('input',adjustEndDate);
 byId('start').addEventListener('change',adjustEndDate);
 byId('airport').addEventListener('input',()=>{byId('airport').value=byId('airport').value.toUpperCase();});
 byId('expand').addEventListener('click',()=>{expanded=!expanded;document.querySelectorAll('details.trip').forEach(d=>d.open=expanded);byId('expand').textContent=expanded?'전체 접기':'전체 펼치기';});
-byId('excel').addEventListener('click',async()=>{
- if(!lastQuery||busy||!isAuthorized)return;
- const q=lastQuery;setBusy(true);say('Excel 파일 생성 중…');
- try{
-   const reply=await api('EXPORT',q),r=reply.data;
-   const raw=atob(r.base64),bytes=new Uint8Array(raw.length);
-   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-   const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-   const a=document.createElement('a');a.href=url;a.download=r.filename;document.body.append(a);a.click();a.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),3000);setBusy(false);say('Excel 파일 생성 완료.');
- }catch(err){handleApiError(err);}
-});
 byId('authRetry').addEventListener('click',()=>location.reload());
 byId('portalHome').hidden=!/^https:\/\//.test(PORTAL_HOME_URL);
 byId('portalHome').addEventListener('click',()=>{if(/^https:\/\//.test(PORTAL_HOME_URL))location.assign(PORTAL_HOME_URL);});
