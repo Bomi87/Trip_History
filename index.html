@@ -23,7 +23,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <body>
 <div id="authScreen" style="min-height:100vh;align-items:center;justify-content:center;display:flex">승인 확인 중...</div>
 <div id="appRoot" style="display:none">
-<header><div><h1>INVOICE REVIEW</h1><p>실제 운항 및 공항 체류 내역 조회</p></div><div style="font-size:12px;color:#c9d9e7;text-align:right"><div>AVIATION OPERATIONS</div><div id="authLabel">포털 세션 확인 필요</div></div></header>
+<header><div><h1>INVOICE REVIEW</h1><p>실제 운항 및 공항 체류 내역 조회</p></div><div style="font-size:12px;color:#c9d9e7;text-align:right"><div id="authLabel">포털 세션 확인 필요</div></div></header>
 <main>
 <section class="panel" id="authPanel" hidden>
   <h2>포털 로그인 확인</h2>
@@ -110,7 +110,7 @@ window.startProtectedApp = function(detail){
   try{portalToken=typeof portalGetTakeoffToken==='function'?portalGetTakeoffToken():'';}catch(_){portalToken='';}
   if(!portalToken){setAuthScreen('서명 세션이 없습니다. common-auth.js 최신 버전 적용 후 다시 로그인해주세요.',true);return;}
   isAuthorized=true;byId('authPanel').hidden=true;byId('protectedApp').hidden=false;
-  byId('authLabel').textContent=detail.user?.name||detail.user?.email||'포털 인증 완료';
+  byId('authLabel').textContent=detail.user?.email||'포털 인증 완료';
   // Do not query RAW until the user presses Search. Each API action revalidates permission.
 };
 function handleApiError(err){
