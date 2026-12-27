@@ -51,9 +51,9 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 </div>
 <script>
 'use strict';
-// 배포 후 이 문자열을 신규 INVOICE REVIEW GAS 웹 앱의 /exec URL로 교체하세요.
-const API_URL = 'PASTE_NEW_INVOICE_REVIEW_GAS_EXEC_URL_HERE';
-// 선택: 현재 항공운항 포털 페이지의 정확한 URL. 미설정 시 포털로 이동 버튼은 숨깁니다.
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbwYMCpo5cxSPZMoMQ0h43kvT1whwOA-0tlGblf0VDZjhLFMWONX0M1U1oVqTEBfUFqZ/exec';
+
 const PORTAL_HOME_URL = '';
 const byId=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
