@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
+<title>TRIP_HISTORY</title>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <style>
@@ -35,7 +36,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <body>
 <div id="authScreen" style="min-height:100vh;align-items:center;justify-content:center;display:flex">승인 확인 중...</div>
 <div id="appRoot" style="display:none">
-<header><div><h1>TRIP HISTORY</h1><p>실제 운항 및 공항 체류 내역 조회</p></div><div style="font-size:12px;color:#c9d9e7;text-align:right"><div id="authLabel">포털 세션 확인 필요</div></div></header>
+<header><div><h1>TRIP_HISTORY</h1><p>실제 운항 및 공항 체류 내역 조회</p></div><div style="font-size:12px;color:#c9d9e7;text-align:right"><div id="authLabel">포털 세션 확인 필요</div></div></header>
 <main>
 <section class="panel" id="authPanel" hidden>
   <h2>포털 로그인 확인</h2>
@@ -114,10 +115,10 @@ function setAuthScreen(message,error=false){
   lastQuery=null;lastResult=null;byId('results').replaceChildren();byId('status').textContent='';setBusy(false);
 }
 // This hook is invoked by the updated existing common-auth.js after the server
-// verifies the signed session for the fixed invoice-review permission.
+// verifies the signed session for the fixed trip-history permission.
 window.startProtectedApp = function(detail){
-  if(detail?.appId!=='invoice-review'){
-    setAuthScreen('TRIP HISTORY 앱 권한을 확인하지 못했습니다.',true);return;
+  if(detail?.appId!=='trip-history'){
+    setAuthScreen('TRIP_HISTORY 앱 권한을 확인하지 못했습니다.',true);return;
   }
   try{portalToken=typeof portalGetTakeoffToken==='function'?portalGetTakeoffToken():'';}catch(_){portalToken='';}
   if(!portalToken){setAuthScreen('서명 세션이 없습니다. common-auth.js 최신 버전 적용 후 다시 로그인해주세요.',true);return;}
@@ -268,6 +269,6 @@ byId('portalHome').hidden=!/^https:\/\//.test(PORTAL_HOME_URL);
 byId('portalHome').addEventListener('click',()=>{if(/^https:\/\//.test(PORTAL_HOME_URL))location.assign(PORTAL_HOME_URL);});
 
 </script>
-<script src="https://bomi87.github.io/SK-Aviation-portal/common-auth.js?v=invoice-review-v1" onerror="document.getElementById('authScreen').textContent='공통 인증 스크립트를 불러오지 못했습니다.'"></script>
+<script src="https://bomi87.github.io/SK-Aviation-portal/common-auth.js?v=trip-history-v2" onerror="document.getElementById('authScreen').textContent='공통 인증 스크립트를 불러오지 못했습니다.'"></script>
 </body>
 </html>
