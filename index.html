@@ -994,17 +994,83 @@ function ivFuelChargeTable(rows,assignedRows=new Set(),showInvoice=false){
   ivTable(headers,body)+'<p class="iv-small">공급량 비교에는 Fuel Supply Services만 포함합니다. Hook-Up Fee, Minimum Uplift, 세금, 취소 수수료 등은 청구 금액에 포함되지만 실제 급유 수량에는 합산하지 않습니다.</p>';
 }
 
+// Operational uplift is independent of the Invoice's charge type and quantity.
+// Show the recorded departure LEG, including 0 and unavailable quantities, without inventing a charge.
+function ivActualFuelRelation(leg,v,rows){
+ const valid=rows.filter(r=>r.validDate);
+ if(!valid.length)return '서비스 날짜 미확인';
+ const date=ivDay(leg.depLocal),dateZ=ivDay(leg.outUTC),from=v?.from||date,fromZ=v?.fromZ||dateZ;
+ const hit=(r,shift)=>ivOverlap(from,date,ivAdd(r.start,-shift),ivAdd(r.end,shift))||ivOverlap(fromZ,dateZ,ivAdd(r.start,-shift),ivAdd(r.end,shift));
+ const exact=valid.filter(r=>hit(r,0)),near=exact.length?[]:valid.filter(r=>hit(r,1)),matched=exact.length?exact:near;
+ if(!date&&!dateZ)return '운항 날짜 미확인';
+ if(!matched.length)return '서비스 기간 외';
+ const suffix=exact.length?'기간 일치':'±1일 인접';
+ const airport=ivAirport(leg.dep),iata=ivAirport(leg.depIata),codes=[...new Set(matched.map(ivInvoiceAirport).filter(Boolean))];
+ if(codes.some(c=>c===airport||c===iata))return '공항 · '+suffix;
+ const generic=codes.filter(c=>ivGenericAirport(c)&&airport.startsWith(c.slice(0,2)));
+ if(generic.length)return generic.join(' / ')+' vs '+airport+' · '+suffix;
+ return suffix+(codes.length?' · 공항 차이':' · Invoice 공항 미기재');
+}
+function ivActualFuelTable(groups,d=null){
+ const selected=new Map();
+ for(const g of groups){
+  const rows=d?d.rows.filter(r=>r.groupKey===g.key):g.rows;
+  const dates=rows.filter(r=>r.validDate),start=dates.map(r=>r.start).sort()[0],end=dates.map(r=>r.end).sort().at(-1);
+  const add=(t,confirmed)=>{
+   if(!selected.has(t.id))selected.set(t.id,{t,confirmed:false,rows:[],links:new Map()});
+   const item=selected.get(t.id);item.confirmed=item.confirmed||confirmed;item.rows.push(...rows);
+   if(confirmed){
+    for(const v of ivFuelVisits(g).visits){
+     if(!item.links.has(v.leg))item.links.set(v.leg,{v,rows:[]});
+     item.links.get(v.leg).rows.push(...v.rows);
+    }
+   }
+  };
+  if(g.assignment)add(g.assignment,true);
+  else if(ivState.analyzed&&ivKnownTail(g.tail)&&start&&end){
+   // Unassigned candidates stay explicitly unconfirmed; never use their figures for settlement.
+   for(const x of (g.matchItems||[]))if(ivOverlap(x.start,x.end,ivAdd(start,-1),ivAdd(end,1)))add(x.t,false);
+  }
+ }
+ const headline='<h3>실제 TRIP 급유 기록 (운항기록)</h3>';
+ if(!selected.size)return headline+'<p class="hint">'+esc(ivState.analyzed?'해당 기간 실제 TRIP 급유 기록을 연결하지 못했습니다.':'실제 운항 자동 조회 후 급유 기록을 표시합니다.')+'</p>';
+ let content=headline+'<p class="iv-small">Invoice 공급 항목 유무와 관계없이 기존 TRIP HISTORY의 실제 급유량을 표시합니다. 전체 TRIP의 LEG별 기록이며, 서비스 기간·공항은 별도 표시합니다. 같은 실제 TRIP이 여러 Invoice에 표시되므로 정산 시 실제 급유량 합계를 중복 합산하지 마세요.</p>';
+ for(const {t,confirmed,rows,links} of selected.values()){
+  const legs=(t.legs||[]).filter(l=>l.actual);
+  const uniqueRows=[...new Map(rows.map(r=>[r.row,r])).values()],factVisits=new Map(ivFuelVisits({assignment:t,rows:[]}).visits.map(v=>[v.leg,v]));
+  let totalLbs=0,totalUsg=0,knownLbs=0,knownUsg=0;
+  const body=legs.map(l=>{
+   const linked=links.get(l),v=linked?.v||factVisits.get(l);
+   const lbs=Number.isFinite(l.fuelUplift?.lbs)?Math.max(0,l.fuelUplift.lbs):null;
+   const usg=Number.isFinite(l.fuelUplift?.usg)?Math.max(0,l.fuelUplift.usg):null;
+   if(lbs!==null){totalLbs+=lbs;knownLbs++;}if(usg!==null){totalUsg+=usg;knownUsg++;}
+   const state=lbs===null||usg===null?'기록 미확인'+(l.fuelUplift?.reason?' · '+l.fuelUplift.reason:''):lbs===0&&usg===0?'0 (급유량 증가 없음)':'급유량 기록';
+   const supplied=[...new Set((linked?.rows||[]).map(r=>r.doc))];
+   const supplyLabel=!confirmed?'후보 · 공급량 연결 안 함':supplied.length?supplied.map(doc=>doc+(d&&doc===d.doc?' (현재)':'')).join(' / '):'연결된 공급 Invoice 없음';
+   return '<tr>'+ivCell(l.no??'—')+ivCell((l.dep||'—')+' → '+(l.arr||'—'))+
+    ivCell(l.depLocal||'—')+ivCell(l.outUTC||'—')+ivCell(lbs===null?'—':ivFmt(lbs),'iv-amount')+ivCell(usg===null?'—':ivFmt(usg),'iv-amount')+
+    ivCell(state,lbs===null||usg===null?'iv-muted':'')+ivCell(ivActualFuelRelation(l,v,uniqueRows))+ivCell(supplyLabel,'iv-desc')+'</tr>';
+  }).join('');
+  // Do not present unconfirmed candidates as an attributable settlement quantity.
+  const missing=Math.max(legs.length-knownLbs,legs.length-knownUsg);
+  const totals=confirmed&&legs.length?'<tr><td colspan="4"><b>전체 TRIP 기록 확인분 합계</b></td>'+ivCell(knownLbs?ivFmt(totalLbs):'—','iv-amount')+ivCell(knownUsg?ivFmt(totalUsg):'—','iv-amount')+ivCell(missing?'일부 기록 미확인 '+missing+' LEG':'기록 확인')+ivCell('—')+ivCell('중복 합산 주의')+'</tr>':'';
+  content+='<div class="iv-small" style="margin-top:10px"><b>'+esc(t.tail+' · '+t.id+' · '+(t.route||'—'))+'</b> <span class="iv-label '+(confirmed?'iv-ok':'iv-review')+'">'+(confirmed?'매칭된 실제 TRIP':'미확정 후보 TRIP')+'</span></div>'+
+   ivTable(['LEG','운항 구간','출발 LOCAL','출발 UTC','실제 급유 LBS','실제 급유 USG','운항기록 상태','Invoice 서비스 기간 / 공항','관련 공급 Invoice'],body+totals,'실제 운항 LEG 없음');
+ }
+ return content;
+}
+
 function ivRenderInvoiceFuel(el,d,groups){
  const supply=d.rows.filter(ivIsSupply),f=ivInvoiceFuelData(d,groups);
  const assignedRows=new Set(f.visits.flatMap(x=>x.v.rows.filter(r=>r.doc===d.doc).map(r=>r.row)));
- const charges=ivFuelChargeTable(d.rows,assignedRows);
- if(!supply.length){el.innerHTML=charges+'<p class="hint">실제 연료 공급 항목 없음 · FUEL 부대비용 '+f.excluded.length+'행 (급유량 합계 제외)</p>';return;}
+ const charges=ivFuelChargeTable(d.rows,assignedRows),actual=ivActualFuelTable(groups,d);
+ if(!supply.length){el.innerHTML=charges+(f.excluded.length?'<p class="hint">현재 Invoice의 연료 공급량 청구 없음 · FUEL 부대비용 '+f.excluded.length+'행 (공급량 비교 제외)</p>':'')+actual;return;}
  const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
  const body=f.visits.map(x=>{const {g,v,ownQty,allQty,docs,delta,percent,warn,collision,duplicate,status}=x;
   const cls=warn||collision||duplicate?'iv-amount iv-danger':'iv-amount';
   return '<tr>'+ivCell(g.uas)+ivCell(v.differentAirportRows.size?[...new Set(v.rows.filter(r=>v.differentAirportRows.has(r.row)).map(r=>r.airport))].join(' / ')+' vs '+v.leg.dep:v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ownQty.raw)+ivCell(ivFmt(ownQty.usg),'iv-amount')+ivCell(ivFmt(allQty.usg),'iv-amount')+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(signed(delta),cls)+ivCell(percent===null?'—':signed(percent)+'%',cls)+ivCell(status+(v.differentAirportRows.size?' · 공항 코드 차이 (후보)':'')+(v.shiftedRows.size?' · ±1일 매칭':'')+(docs.length>1?' · '+docs.length+' Invoice 합산':''),warn||collision||duplicate?'iv-danger':'iv-muted')+ivCell(docs.filter(x=>x!==d.doc).join(' / ')||'—','iv-desc')+'</tr>';
  }).join('');
- el.innerHTML=charges+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><p class="iv-small">현재 Invoice의 QTY와 동일 급유 방문에 연결된 전체 Invoice 수량을 구분합니다. 차이와 편차율은 <b>동일 방문의 전체 Invoice 합계 − 운항기록</b> 기준입니다. 여러 Invoice에 같은 방문이 포함되므로 방문 비교값을 Invoice 간 다시 합산하지 마세요. 부대 비용 '+f.excluded.length+'행 제외.</p>'+
+ el.innerHTML=charges+actual+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><p class="iv-small">현재 Invoice의 QTY와 동일 급유 방문에 연결된 전체 Invoice 수량을 구분합니다. 차이와 편차율은 <b>동일 방문의 전체 Invoice 합계 − 운항기록</b> 기준입니다. 여러 Invoice에 같은 방문이 포함되므로 방문 비교값을 Invoice 간 다시 합산하지 마세요. 부대 비용 '+f.excluded.length+'행 제외.</p>'+
  ivTable(['UAS TRIP','공항','서비스 가능 기간 (L / Z)','출발 LEG','현재 Invoice QTY','현재 Invoice USG','방문 전체 Invoice USG','실제 운항 USG','방문 차이 USG','편차율','판정','관련 다른 Invoice'],body,'확정된 급유 방문 없음');
  if(f.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">급유 방문 미확정 '+f.unassigned.length+'행 (비교 제외)</div>'+ivTable(['Excel 행','Invoice 공항 / 실제 공항','서비스 기간','Item Description','QTY','Amount USD','사유'],f.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.row)+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(r.description)+ivCell(ivFmt(r.qty))+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join('')));
 }
@@ -1025,7 +1091,7 @@ function ivBuildInvoiceDetail(body,d,summary){
  body.innerHTML='<div class="iv-kpis iv-settle-kpis"><div class="iv-kpi"><small>Invoice 총액 (USD)</small><b>'+esc(ivUSD(d.total))+'</b></div><div class="iv-kpi"><small>항목 금액 합계 (USD)</small><b>'+esc(ivUSD(d.lineSum)+(d.lineUnknown?' + 미확정':''))+'</b></div><div class="iv-kpi"><small>총액 − 항목 합계 (USD)</small><b>'+esc(ivUSD(delta))+'</b></div></div>'+
   (notes.length?'<div class="iv-warnings">'+notes.map(esc).join('<br>')+'</div>':'')+
   '<h3>실제 TRIP 매칭</h3><div class="iv-invoice-matches"></div><div class="iv-visit-checks"></div><h3>비용 유형별 항목 합계</h3>'+ivTable(['DOC ID','항목 수','Amount USD'],[...costs].sort().map(([k,x])=>'<tr>'+ivCell(k)+ivCell(x.n)+ivCell(ivUSD(x.sum)+(x.missing?' + 미확정':''),'iv-amount')+'</tr>').join(''))+
-  (d.rows.some(r=>r.type==='FUEL')?'<h3>급유량 비교</h3><div class="iv-invoice-fuel"></div>':'')+
+  (d.rows.some(r=>r.type==='FUEL')?'<h3>FUEL 청구 및 급유량 비교</h3>':'')+'<div class="iv-invoice-fuel"></div>'+
   '<h3>Invoice 항목별 상세</h3><div class="iv-small">정산 기준이므로 이 Invoice의 모든 항목을 표시합니다. 총액은 위에서 Document Number별 1회 집계합니다.</div><div class="iv-invoice-lines"></div>';
  const matchEl=body.querySelector('.iv-invoice-matches');
  for(const g of groups){
@@ -1093,10 +1159,10 @@ function ivBuildDetail(body,g){
  ivRenderDocuments(body.querySelector('.iv-detail-list'),g);
 }
 function ivRenderFuel(el,g){
- const fuel=ivFuelVisits(g),supply=g.rows.filter(ivIsSupply);
- if(!supply.length&&!fuel.excluded.length){el.innerHTML='<p class="hint">FUEL 항목이 없습니다.</p>';return;}
+ const fuel=ivFuelVisits(g),supply=g.rows.filter(ivIsSupply),actual=ivActualFuelTable([g]);
  const charges=ivFuelChargeTable(g.rows,new Set(fuel.visits.flatMap(v=>v.rows.map(r=>r.row))),true);
- if(!g.assignment){el.innerHTML=charges+'<p class="hint">실제 TRIP 매칭 후 급유량을 비교할 수 있습니다. Fuel Supply Services '+supply.length+'행, 기타 FUEL '+fuel.excluded.length+'행.</p>';return;}
+ if(!supply.length){el.innerHTML=charges+(fuel.excluded.length?'<p class="hint">현재 UAS TRIP의 연료 공급량 청구 없음 · FUEL 부대비용 '+fuel.excluded.length+'행 (공급량 비교 제외)</p>':'')+actual;return;}
+ if(!g.assignment){el.innerHTML=charges+actual+'<p class="hint">실제 TRIP 확정 후 공급량 편차를 비교합니다. Fuel Supply Services '+supply.length+'행, 기타 FUEL '+fuel.excluded.length+'행.</p>';return;}
  const defaultUnit=byId('ivUnit').value,tol=Number(byId('ivTolerance').value),threshold=Number.isFinite(tol)&&tol>=0?tol:3;
  let comparable=0,sumOps=0,sumInvoice=0,rows='';
  for(const v of fuel.visits){
@@ -1120,7 +1186,7 @@ function ivRenderFuel(el,g){
   rows+='<tr>'+ivCell(v.differentAirportRows.size?[...new Set(v.rows.filter(r=>v.differentAirportRows.has(r.row)).map(r=>r.airport))].join(' / ')+' vs '+v.leg.dep:v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(raw)+ivCell(v.rows.length&&!unknown?ivFmt(usg):'—','iv-amount')+ivCell(signed(delta),warn?'iv-amount iv-danger':'iv-amount')+ivCell(percent===null?'—':signed(percent)+'%',warn?'iv-amount iv-danger':'iv-amount')+ivCell(status+(v.differentAirportRows.size?' · 공항 코드 차이 (후보)':'')+(v.shiftedRows.size?' · ±1일 매칭':''),warn||collision||duplicate?'iv-danger':'iv-muted')+'</tr>';
  }
  if(comparable)rows+='<tr><td colspan="3"><b>비교 가능 '+comparable+' 방문 합계</b></td>'+ivCell(ivFmt(sumOps),'iv-amount')+ivCell('—')+ivCell(ivFmt(sumInvoice),'iv-amount')+ivCell((sumInvoice-sumOps>0?'+':'')+ivFmt(sumInvoice-sumOps),'iv-amount')+ivCell(sumOps?ivFmt((sumInvoice-sumOps)/sumOps*100)+'%':'—','iv-amount')+ivCell('미확정 제외')+'</tr>';
- el.innerHTML=charges+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><div class="iv-small">Invoice − 운항기록 · USG 환산 / 편차율 = 차이 ÷ 운항기록 × 100. 공급 항목만 포함, 부대 비용 제외 '+fuel.excluded.length+'행. Invoice 기본 단위: '+esc(defaultUnit||'미선택 (단위 없는 행 비교 보류)')+'. 기존 6.7 lbs/USG 추정치 및 음수 0 처리 유지.</div>'+ivTable(['공항','서비스 가능 기간 (L / Z)','출발 LEG','운항 USG','Invoice QTY (원단위)','Invoice USG','차이 USG','편차율','판정'],rows,'급유 방문 비교 대상 없음');
+ el.innerHTML=charges+actual+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><div class="iv-small">Invoice − 운항기록 · USG 환산 / 편차율 = 차이 ÷ 운항기록 × 100. 공급 항목만 포함, 부대 비용 제외 '+fuel.excluded.length+'행. Invoice 기본 단위: '+esc(defaultUnit||'미선택 (단위 없는 행 비교 보류)')+'. 기존 6.7 lbs/USG 추정치 및 음수 0 처리 유지.</div>'+ivTable(['공항','서비스 가능 기간 (L / Z)','출발 LEG','운항 USG','Invoice QTY (원단위)','Invoice USG','차이 USG','편차율','판정'],rows,'급유 방문 비교 대상 없음');
  if(fuel.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">방문 미확정 공급 항목 '+fuel.unassigned.length+'행 (합계 제외)</div>'+ivTable(['Invoice','Invoice 공항 / 실제 공항','서비스 기간','Item Description','QTY','Amount USD','사유'],fuel.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(r.description)+ivCell(ivFmt(r.qty))+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join('')));
 }
 function ivRenderDocuments(el,g){
