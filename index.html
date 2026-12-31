@@ -95,7 +95,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <input id="ivSearch" type="search" placeholder="TRIP / Invoice / 공항 / 항목 검색" aria-label="Invoice 검색">
 <label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap" for="ivTolerance">급유 편차 기준(%) <input id="ivTolerance" type="number" min="0" max="1000" step="0.1" value="3" style="width:74px"></label>
 </div>
-<div id="ivList"></div><div id="ivPager" class="iv-pager"></div>
+<div id="ivListCount" class="status" role="status" aria-live="polite"></div><div id="ivList"></div>
 </div>
 </div>
 </section>
@@ -327,7 +327,7 @@ byId('portalHome').addEventListener('click',()=>{if(/^https:\/\//.test(PORTAL_HO
 
 /* INVOICE REVIEW — local XLSX parser and comparison module.
    No network dependency, no invoice uploads, no persistent storage. */
-const IV_DAY=86400000, IV_LIMIT=100000, IV_PAGE=15;
+const IV_DAY=86400000, IV_LIMIT=100000;
 const IV_ALIASES={
  docDate:['document date','invoice date'],doc:['document number','invoice number','document no','invoice no'],
  uas:['trip number','trip no','uas trip number','uas trip no'],type:['doc id','document id','doc type'],
@@ -376,12 +376,12 @@ const ivFmt=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractio
 const ivUSD=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 const ivAdd=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*IV_DAY).toISOString().slice(0,10);
 const ivYield=()=>new Promise(resolve=>setTimeout(resolve,0));
-const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips:[],matches:new Map(),fuelOwners:new Map(),page:1,loading:false,analyzed:false,queryStatus: 'idle',stats:null,range:null,opened:new Set(),groupByKey:new Map()};
+const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips:[],matches:new Map(),fuelOwners:new Map(),loading:false,analyzed:false,queryStatus: 'idle',stats:null,range:null,opened:new Set(),groupByKey:new Map()};
 function ivMessage(s,error=false){byId('ivMessage').textContent=s;byId('ivMessage').classList.toggle('error',error);}
 function ivSetLoading(v){ivState.loading=v;byId('ivRun').disabled=v||!ivState.range;byId('ivFile').disabled=v;byId('ivSheet').disabled=v||!ivState.workbook;}
 function ivClearResults(){
- ivState.rows=[];ivState.groups=[];ivState.docs=new Map();ivState.trips=[];ivState.matches=new Map();ivState.fuelOwners=new Map();ivState.page=1;ivState.analyzed=false;ivState.queryStatus='idle';ivState.stats=null;ivState.range=null;ivState.opened.clear();ivState.groupByKey=new Map();
- byId('ivData').hidden=true;byId('ivList').replaceChildren();byId('ivPager').replaceChildren();byId('ivKpis').replaceChildren();byId('ivNotices').textContent='';ivRefreshHistory();
+ ivState.rows=[];ivState.groups=[];ivState.docs=new Map();ivState.trips=[];ivState.matches=new Map();ivState.fuelOwners=new Map();ivState.analyzed=false;ivState.queryStatus='idle';ivState.stats=null;ivState.range=null;ivState.opened.clear();ivState.groupByKey=new Map();
+ byId('ivData').hidden=true;byId('ivList').replaceChildren();byId('ivListCount').textContent='';byId('ivKpis').replaceChildren();byId('ivNotices').textContent='';ivRefreshHistory();
 }
 function ivReset(){
  ++ivState.generation;ivState.workbook=null;ivClearResults();
@@ -556,7 +556,7 @@ function ivGroupRows(rows){
   if(g.rows.some(r=>!r.core))g.flags.push('원본 TRIP NUMBER 미기재: 별도 그룹 유지, 자동 매칭하지 않음.');
   if(!ivKnownTail(g.tail))g.flags.push('등록번호가 확정되지 않아 자동 연결하지 않습니다. 수동 선택 시 항공기를 직접 확인하세요.');
   if(g.duplicates)g.flags.push('동일 Invoice 내 동일 내용 '+g.duplicates+'행: 중복 가능성 (금액은 원본대로 유지).');
-  g.searchText=(g.uas+' '+[...g.refs].join(' ')+' '+g.tail+' '+g.rows.map(r=>[r.doc,r.airport,r.description,r.country,r.vendor,r.type].join(' ')).join(' ')).toUpperCase();
+  g.searchText=(g.uas+' '+[...g.refs].join(' ')+' '+g.tail+' '+g.rows.map(r=>[r.doc,r.airport,ivInvoiceAirport(r),r.description,r.country,r.vendor,r.type].join(' ')).join(' ')).toUpperCase();
  }
  return [...groups.values()].sort((a,b)=>(b.start||'').localeCompare(a.start||'')||a.uas.localeCompare(b.uas)||a.tail.localeCompare(b.tail));
 }
@@ -607,11 +607,20 @@ async function ivUpload(){
 // Match service dates against verified airport visits in both local time and UTC.
 // A ±1-day fallback is allowed only when the same aircraft has no competing trip.
 function ivAirport(v){const s=ivUpper(v);return /^[A-Z0-9]{3,4}$/.test(s)&&!['NIL','NAN','NONE','N/A','N/E'].includes(s)?s:'';}
+// Invoice codes are never rewritten. XXZZ is a generic label, not an airport alias.
+function ivInvoiceAirport(r){return ivAirport(r?.airport);}
+function ivGenericAirport(code){return /^[A-Z]{2}ZZ$/.test(code);}
+function ivInvoiceAirportLabel(r){
+ const raw=r?.airport||'—',check=ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row);
+ return check?.status==='AIRPORT_DIFF'&&check.airports.length?raw+' vs '+check.airports.join(' / '):raw;
+}
 function ivTripIndex(trips){
  const byTail=new Map();
  for(const t of trips){
-  const tail=ivTailKey(t.tail),visits=new Map(),add=(icao,iata,a,b,basis)=>{
+  const tail=ivTailKey(t.tail),visits=new Map(),actualVisits=new Map(),add=(icao,iata,a,b,basis)=>{
    if(!a||!b||a>b)return;
+   const actualCode=ivAirport(icao)||ivAirport(iata);
+   if(actualCode){if(!actualVisits.has(actualCode))actualVisits.set(actualCode,[]);actualVisits.get(actualCode).push([a,b,basis]);}
    for(const code of new Set([ivAirport(icao),ivAirport(iata)].filter(Boolean))){
     if(!visits.has(code))visits.set(code,[]);
     visits.get(code).push([a,b,basis]);
@@ -632,8 +641,9 @@ function ivTripIndex(trips){
   }
   for(const s of t.stays||[]){if(s.valid)add(s.airport,s.iata,ivDay(s.arrival),ivDay(s.departure),'L');}
   const actualDates=legs.filter(l=>l.actual).flatMap(l=>[ivDay(l.depLocal),ivDay(l.arrLocal),ivDay(l.outUTC),ivDay(l.inUTC)]).filter(Boolean).sort();
-  const starts=[t.actualMin||t.min||t.start,actualDates[0]].filter(Boolean).sort(),ends=[t.actualMax||t.max||t.end,actualDates.at(-1)].filter(Boolean).sort();
-  const item={t,visits,start:starts[0]||'',end:ends.at(-1)||''};
+  const starts=[t.actualMin,actualDates[0]].filter(Boolean).sort(),ends=[t.actualMax,actualDates.at(-1)].filter(Boolean).sort();
+  if(!legs.some(l=>l.actual)||!starts.length||!ends.length)continue;
+  const item={t,visits,actualVisits,start:starts[0],end:ends.at(-1)};
   if(!byTail.has(tail))byTail.set(tail,[]);byTail.get(tail).push(item);
  }
  return byTail;
@@ -643,8 +653,8 @@ function ivStrong(r){return (['HNDL','HOTAC'].includes(r.type)&&!/CANCEL/i.test(
 function ivWeakVisit(r){return !ivStrong(r)&&(['FUEL','HNDL','HOTAC'].includes(r.type));}
 function ivVisitRelevant(r){return ivStrong(r)||ivWeakVisit(r);}
 function ivVisitEvidence(r,item){
- const dates=item?.visits.get(ivAirport(r.airport))||[];
- if(!r.validDate||!ivAirport(r.airport))return {kind:'UNKNOWN',dates:[]};
+ const dates=item?.visits.get(ivInvoiceAirport(r))||[];
+ if(!r.validDate||!ivInvoiceAirport(r))return {kind:'UNKNOWN',dates:[]};
  const exact=dates.filter(([a,b])=>ivOverlap(a,b,r.start,r.end));
  if(exact.length)return {kind:exact.some(x=>x[2]==='L')?'LOCAL':'UTC',dates:exact};
  const near=dates.filter(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-1),ivAdd(r.end,1)));
@@ -660,9 +670,9 @@ function ivNoNeighborTrip(g,r,id,items=null){
 }
 function ivIndependentEvidence(rows){
  if(rows.length<2)return false;
- const code=ivAirport(rows[0].airport);let latestStart='',earliestEnd='9999-12-31';
+ const code=ivInvoiceAirport(rows[0]);let latestStart='',earliestEnd='9999-12-31';
  for(const r of rows){
-  if(ivAirport(r.airport)!==code)return true;
+  if(ivInvoiceAirport(r)!==code)return true;
   if(r.start>latestStart)latestStart=r.start;if(r.end<earliestEnd)earliestEnd=r.end;
  }
  return latestStart>earliestEnd;
@@ -672,8 +682,8 @@ function ivGroupMatch(g,index){
  const nearby=all.filter(item=>!g.start||ivOverlap(item.start,item.end,ivAdd(g.start,-2),ivAdd(g.end,2)));
  const evidence=new Map(),priority=r=>ivStrong(r)?2:ivWeakVisit(r)?1:0;
  for(const r of g.rows){
-  if(!r.validDate||!ivAirport(r.airport))continue;
-  const k=JSON.stringify([ivAirport(r.airport),r.start,r.end]),old=evidence.get(k);
+  if(!r.validDate||!ivInvoiceAirport(r))continue;
+  const k=JSON.stringify([ivInvoiceAirport(r),r.start,r.end]),old=evidence.get(k);
   if(!old||priority(r)>priority(old))evidence.set(k,r);
  }
  const scores=new Map(nearby.map(x=>[x.t.id,{t:x.t,strong:0,other:0,shifted:0,anchors:[]}]));
@@ -700,7 +710,7 @@ function ivGroupMatch(g,index){
  }
  g.candidates=[...scores.values()].sort((a,b)=>b.strong-a.strong||b.other-a.other||a.shifted-b.shifted||(a.t.start||a.t.min||'').localeCompare(b.t.start||b.t.min||''));
  g.manualOptions=all.map(x=>x.t);g.matchItems=all;g.visitChecks=null;
- g.assignment=null;g.manual=false;g.uncovered=uncovered;g.shiftedMatch=false;
+ g.assignment=null;g.manual=false;g.uncovered=uncovered;g.shiftedMatch=false;g.periodMatch=false;
  const knownIdentity=g.rows.some(r=>r.core&&!r.inferredTrip&&!r.inferredTail&&ivKnownTail(ivTailKey(r.rawTail)));
  const sets=strongSets.length?strongSets:strongTotal===0?weakSets:[];
  const intersection=sets.length?[...sets[0]].filter(id=>sets.every(s=>s.has(id))):[];
@@ -715,21 +725,45 @@ function ivGroupMatch(g,index){
   }else{g.status='REVIEW';g.matchReason='근거가 부족하거나 등록번호 미확정: 수동 확인 필요';}
  }else if(nearby.length){g.status='REVIEW';g.matchReason=!sets.length?'확실한 실제 공항/서비스일 근거 부족 또는 인접 TRIP 존재':intersection.length?'여러 TRIP과 동일 근거 일치':'비용별 근거가 서로 다른 TRIP을 가리킴';}
  else{g.status='UNMATCHED';g.matchReason=all.length?'해당 기간 운항 기록 없음':'등록번호에 해당하는 조회 기록 없음';}
+ // Date-only fallback: require confirmed registration, actual operation and an unambiguous
+ // same-aircraft trip across the whole service interval (including the guarded ±1 day window).
+ const period=g.start&&g.end?nearby.filter(x=>ivOverlap(x.start,x.end,ivAdd(g.start,-1),ivAdd(g.end,1))):[];
+ if(!g.assignment&&knownIdentity&&period.length===1){
+  const item=period[0],shifted=!ivOverlap(item.start,item.end,g.start,g.end);
+  g.assignment=item.t;g.status='MATCHED';g.periodMatch=true;g.shiftedMatch=shifted;
+  g.matchReason='등록번호 · 실제 운항 기간 기준 자동 매칭'+(shifted?' (±1일 허용)':'')+' · 공항 코드는 항목별 별도 비교';
+ }
+}
+// Find the actual airport(s) during a service period without changing the invoice code.
+// Prefer a same-prefix generic code candidate, but keep the actual visit evidence visible.
+function ivPeriodAirports(r,item,allowShift){
+ if(!r.validDate||!item)return {airports:[],dates:[],shifted:false};
+ const collect=shift=>[...(item.actualVisits||new Map())].map(([airport,dates])=>({airport,dates:dates.filter(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-shift),ivAdd(r.end,shift)))})).filter(x=>x.dates.length);
+ let matches=collect(0),shifted=false;
+ if(!matches.length&&allowShift){matches=collect(1);shifted=matches.length>0;}
+ const code=ivInvoiceAirport(r),prefix=ivGenericAirport(code)?matches.filter(x=>x.airport.startsWith(code.slice(0,2))):[];
+ if(prefix.length)matches=prefix;
+ return {airports:matches.map(x=>x.airport),dates:matches.flatMap(x=>x.dates),shifted};
 }
 function ivVisitChecks(g){
  const checks=new Map();if(!g.assignment)return checks;
  const item=(g.matchItems||[]).find(x=>x.t.id===g.assignment.id)||ivTripIndex([g.assignment]).get(ivTailKey(g.assignment.tail))?.[0];
  if(!item)return checks;
- for(const r of g.rows.filter(r=>ivVisitRelevant(r)&&ivAirport(r.airport))){
-  const e=ivVisitEvidence(r,item);
-  const status=e.kind==='NEAR'?(ivNoNeighborTrip(g,r,g.assignment.id)?'SHIFTED':'NEAR_REVIEW'):e.kind;
-  const dates=item.visits.get(ivAirport(r.airport))||[],nearby=r.validDate?dates.filter(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-1),ivAdd(r.end,1))):[];
-  checks.set(r.row,{status,dates:nearby.length?nearby:dates});
+ for(const r of g.rows.filter(r=>ivInvoiceAirport(r))){
+  const e=ivVisitEvidence(r,item),allowShift=ivNoNeighborTrip(g,r,g.assignment.id);
+  const dates=item.visits.get(ivInvoiceAirport(r))||[],nearby=r.validDate?dates.filter(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-1),ivAdd(r.end,1))):[];
+  if(e.kind==='LOCAL'||e.kind==='UTC'||e.kind==='NEAR'){
+   const status=e.kind==='NEAR'?(allowShift?'SHIFTED':'NEAR_REVIEW'):e.kind;
+   checks.set(r.row,{status,dates:nearby.length?nearby:dates,airports:[ivInvoiceAirport(r)]});continue;
+  }
+  const actual=ivPeriodAirports(r,item,allowShift);
+  if(r.validDate&&actual.airports.length){checks.set(r.row,{status:'AIRPORT_DIFF',...actual});continue;}
+  checks.set(r.row,{status:e.kind,dates:nearby.length?nearby:dates,airports:[]});
  }
  return checks;
 }
-function ivCheckNeedsReview(check){return !!check&&['NEAR_REVIEW','MISMATCH','UNKNOWN'].includes(check.status);}
-function ivCheckLabel(status){return ({LOCAL:'일치 (LOCAL)',UTC:'일치 (UTC)',SHIFTED:'±1일 허용 매칭',NEAR_REVIEW:'±1일 · 인접 TRIP 확인',MISMATCH:'방문/기간 확인 필요',UNKNOWN:'공항/날짜 미확인'})[status]||'미매칭';}
+function ivCheckNeedsReview(check){return !!check&&['NEAR_REVIEW','MISMATCH','UNKNOWN','AIRPORT_DIFF'].includes(check.status);}
+function ivCheckLabel(status){return ({LOCAL:'일치 (LOCAL)',UTC:'일치 (UTC)',SHIFTED:'±1일 허용 매칭',NEAR_REVIEW:'±1일 · 인접 TRIP 확인',MISMATCH:'방문/기간 확인 필요',UNKNOWN:'공항/날짜 미확인',AIRPORT_DIFF:'TRIP 매칭 · 공항 코드 차이'})[status]||'미매칭';}
 function ivDateRanges(dates,basis){
  const ranges=dates.filter(x=>x[2]===basis).map(x=>[x[0],x[1]]).sort((a,b)=>a[0].localeCompare(b[0])||b[1].localeCompare(a[1])),merged=[];
  for(const [a,b] of ranges){const last=merged.at(-1);if(last&&a<=last[1]){if(b>last[1])last[1]=b;}else merged.push([a,b]);}
@@ -738,7 +772,7 @@ function ivDateRanges(dates,basis){
 function ivAssign(g,id){
  if(!ivState.analyzed||ivState.loading)return;
  const t=g.manualOptions.find(t=>t.id===id);
- g.assignment=t||null;g.manual=!!t;g.shiftedMatch=false;g.visitChecks=null;g.status=t?'MATCHED':g.candidates.length?'REVIEW':'UNMATCHED';
+ g.assignment=t||null;g.manual=!!t;g.shiftedMatch=false;g.periodMatch=false;g.visitChecks=null;g.status=t?'MATCHED':g.candidates.length?'REVIEW':'UNMATCHED';
  g.matchReason=t?'사용자 수동 매칭':'매칭 해제됨';ivRebuildLinks();ivRender();ivRefreshHistory();
 }
 function ivFuelUnit(s){
@@ -753,18 +787,21 @@ function ivFuelVisits(g){
  const legs=t.legs||[],visits=legs.filter(l=>l.actual&&l.depLocal&&l.dep).map((l,i)=>{
   const date=ivDay(l.depLocal),from=ivDay(l.fuelGroundFrom),dateZ=ivDay(l.outUTC),prior=legs[legs.indexOf(l)-1];
   const fromZ=prior?.actual&&ivAirport(prior.arr)===ivAirport(l.dep)&&ivDay(prior.arrLocal)===from&&prior.inUTC&&l.outUTC&&prior.inUTC<=l.outUTC?ivDay(prior.inUTC):dateZ;
-  return {key:JSON.stringify([t.id,l.no,l.outUTC,l.dep,i]),leg:l,date,from:from&&from<=date?from:date,dateZ,fromZ,rows:[],shiftedRows:new Set(),actual:Number.isFinite(l.fuelUplift?.usg)?Math.max(0,l.fuelUplift.usg):null};
+  return {key:JSON.stringify([t.id,l.no,l.outUTC,l.dep,i]),leg:l,date,from:from&&from<=date?from:date,dateZ,fromZ,rows:[],shiftedRows:new Set(),differentAirportRows:new Set(),actual:Number.isFinite(l.fuelUplift?.usg)?Math.max(0,l.fuelUplift.usg):null};
  });
  const unassigned=[];
  for(const r of g.rows.filter(ivIsSupply)){
-  const airport=ivAirport(r.airport);
+  const airport=ivInvoiceAirport(r);
   if(!r.validDate||!airport){unassigned.push({r,reason:'공항 또는 서비스 날짜 미확인'});continue;}
-  const airportVisits=visits.filter(v=>airport===ivAirport(v.leg.dep)||airport===ivAirport(v.leg.depIata));
+  const sameAirport=visits.filter(v=>airport===ivAirport(v.leg.dep)||airport===ivAirport(v.leg.depIata));
+  const generic=ivGenericAirport(airport);
+  const airportVisits=sameAirport.length?sameAirport:generic?visits.filter(v=>ivAirport(v.leg.dep).startsWith(airport.slice(0,2))):[];
+  const add=(v,shifted=false)=>{v.rows.push(r);if(shifted)v.shiftedRows.add(r.row);if(!sameAirport.includes(v))v.differentAirportRows.add(r.row);};
   const exact=airportVisits.filter(v=>ivOverlap(v.from,v.date,r.start,r.end)||ivOverlap(v.fromZ,v.dateZ,r.start,r.end));
-  if(exact.length===1){exact[0].rows.push(r);continue;}
+  if(exact.length===1){add(exact[0]);continue;}
   const near=exact.length?[]:airportVisits.filter(v=>ivOverlap(v.from,v.date,ivAdd(r.start,-1),ivAdd(r.end,1))||ivOverlap(v.fromZ,v.dateZ,ivAdd(r.start,-1),ivAdd(r.end,1)));
-  if(!exact.length&&near.length===1&&ivNoNeighborTrip(g,r,t.id)){near[0].rows.push(r);near[0].shiftedRows.add(r.row);continue;}
-  unassigned.push({r,reason:exact.length>1||near.length>1?'동일 공항 복수 급유 가능 방문 — 임의 배분하지 않음':near.length?'±1일 · 인접 TRIP 확인 필요':'급유/출발 방문과 기간 불일치'});
+  if(!exact.length&&near.length===1&&ivNoNeighborTrip(g,r,t.id)){add(near[0],true);continue;}
+  unassigned.push({r,reason:exact.length>1||near.length>1?'동일 공항 복수 급유 가능 방문 — 임의 배분하지 않음':near.length?'±1일 · 인접 TRIP 확인 필요':'TRIP 연결 유지 · 공항/급유 방문 확인 필요'});
  }
  return {visits,unassigned,excluded:g.rows.filter(r=>r.type==='FUEL'&&!ivIsSupply(r))};
 }
@@ -788,7 +825,7 @@ async function ivRun(){
   if(!Array.isArray(reply.data?.trips))throw Error('Invoice 전용 GAS 응답 형식이 올바르지 않습니다. 백엔드를 먼저 업데이트하세요.');
   ivState.trips=reply.data.trips;const index=ivTripIndex(ivState.trips);
   for(let i=0;i<ivState.groups.length;i++){ivGroupMatch(ivState.groups[i],index);if(i&&i%200===0){await ivYield();if(generation!==ivState.generation||!isAuthorized)return;}}
-  ivState.analyzed=true;ivState.queryStatus='done';ivState.page=1;ivRebuildLinks();ivSetLoading(false);ivRender();ivRefreshHistory();ivMessage('매칭 완료 · 조회 '+ivState.trips.length+' 실제 TRIP / '+ivState.groups.length+' UAS TRIP');
+  ivState.analyzed=true;ivState.queryStatus='done';ivRebuildLinks();ivSetLoading(false);ivRender();ivRefreshHistory();ivMessage('매칭 완료 · 조회 '+ivState.trips.length+' 실제 TRIP / '+ivState.groups.length+' UAS TRIP');
  }catch(err){
   if(generation!==ivState.generation)return;
   if(['LOGIN_REQUIRED','ACCESS_DENIED'].includes(err.code)){handleApiError(err);return;}
@@ -797,7 +834,7 @@ async function ivRun(){
  }finally{if(generation===ivState.generation)ivSetLoading(false);}
 }
 const ivPendingLabel=()=>ivState.queryStatus==='running'?'자동 매칭 중':ivState.queryStatus==='failed'?'조회 실패':ivState.queryStatus==='no_dates'?'기간 확인 필요':'매칭 대기';
-const ivStatusLabel=g=>!ivState.analyzed?ivPendingLabel():g.status==='MATCHED'?(g.manual?'수동 매칭':g.shiftedMatch?'±1일 허용 매칭':'자동 매칭'):g.status==='REVIEW'?'확인 필요':'미매칭';
+const ivStatusLabel=g=>!ivState.analyzed?ivPendingLabel():g.status==='MATCHED'?(g.manual?'수동 매칭':g.shiftedMatch?'±1일 허용 매칭':g.periodMatch?'기간 기준 매칭':'자동 매칭'):g.status==='REVIEW'?'확인 필요':'미매칭';
 const ivStatusClass=g=>!ivState.analyzed?'iv-review':g.status==='MATCHED'?'iv-ok':g.status==='REVIEW'?'iv-review':'iv-none';
 function ivFilterOptions(id,values,label){const el=byId(id),old=el.value;el.replaceChildren(new Option(label,'ALL'),...[...values].sort().map(x=>new Option(x||'미확인',x||'UNKNOWN')));if([...el.options].some(o=>o.value===old))el.value=old;}
 function ivFilters(){
@@ -828,14 +865,14 @@ function ivFilteredGroups(){
 function ivRender(){
  if(!ivState.rows.length)return;
  byId('ivData').hidden=false;ivRenderKpis();
- const invoiceMode=byId('ivView').value==='INVOICE',items=invoiceMode?ivFilteredDocs():ivFilteredGroups(),pages=Math.max(1,Math.ceil(items.length/IV_PAGE));ivState.page=Math.min(Math.max(1,ivState.page),pages);
+ const invoiceMode=byId('ivView').value==='INVOICE',items=invoiceMode?ivFilteredDocs():ivFilteredGroups();
  const frag=document.createDocumentFragment();
- for(const item of items.slice((ivState.page-1)*IV_PAGE,ivState.page*IV_PAGE))frag.append(invoiceMode?ivInvoiceCard(item.d,item.summary):ivGroupCard(item));
- byId('ivList').replaceChildren(frag);if(!items.length)byId('ivList').innerHTML='<p class="empty">조건에 해당하는 '+(invoiceMode?'Invoice':'UAS TRIP')+'이 없습니다.</p>';
- const pager=byId('ivPager');pager.replaceChildren();
- const prev=document.createElement('button'),next=document.createElement('button'),label=document.createElement('span');
- for(const [button,title,offset] of [[prev,'이전',-1],[next,'다음',1]]){button.type='button';button.className='outline';button.textContent=title;button.addEventListener('click',()=>{ivState.page+=offset;ivRender();});}
- prev.disabled=ivState.page<=1;next.disabled=ivState.page>=pages;label.className='small';label.textContent=items.length+(invoiceMode?' Invoice · ':' TRIP · ')+ivState.page+' / '+pages+' 페이지';pager.append(prev,label,next);
+ // Show every matching Invoice/TRIP summary on one scrollable page.
+ // Existing cards still construct their detailed tables only when opened.
+ for(const item of items)frag.append(invoiceMode?ivInvoiceCard(item.d,item.summary):ivGroupCard(item));
+ byId('ivList').replaceChildren(frag);
+ byId('ivListCount').textContent='총 '+items.length.toLocaleString('ko-KR')+(invoiceMode?' Invoice':' UAS TRIP');
+ if(!items.length)byId('ivList').innerHTML='<p class="empty">조건에 해당하는 '+(invoiceMode?'Invoice':'UAS TRIP')+'이 없습니다.</p>';
 }
 // Settlement view: Document Number is the display/aggregation key. UAS groups remain the matching key.
 function ivDocGroups(d){return [...d.groups].map(k=>ivState.groupByKey.get(k)).filter(Boolean);}
@@ -846,10 +883,11 @@ function ivDocStatus(d){
  if(groups.every(g=>g.status==='UNMATCHED'))return 'UNMATCHED';
  return 'REVIEW';
 }
-function ivDocVisitReview(d){return d.rows.some(r=>ivCheckNeedsReview(ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)));}
+function ivDocVisitReview(d){return d.rows.some(r=>ivVisitRelevant(r)&&['NEAR_REVIEW','MISMATCH','UNKNOWN'].includes(ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)?.status));}
+function ivDocAirportDiff(d){return d.rows.some(r=>ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)?.status==='AIRPORT_DIFF');}
 function ivDocLabel(d){
  if(!ivState.analyzed)return ivPendingLabel();
- const status=ivDocStatus(d);if(status==='MATCHED')return ivDocGroups(d).some(g=>g.manual)?'수동 매칭':d.rows.some(r=>ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)?.status==='SHIFTED')?'±1일 허용 매칭':'자동 매칭';
+ const status=ivDocStatus(d);if(status==='MATCHED')return ivDocAirportDiff(d)?'매칭 · 공항 차이':ivDocGroups(d).some(g=>g.manual)?'수동 매칭':d.rows.some(r=>ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)?.status==='SHIFTED')?'±1일 허용 매칭':'자동 매칭';
  if(status==='REVIEW'&&ivDocGroups(d).every(g=>g.assignment))return '매칭 · 항목 확인';
  return status==='REVIEW'?'확인 필요':'미매칭';
 }
@@ -867,7 +905,7 @@ function ivFilteredDocs(){
   if(status!=='ALL'&&(!ivState.analyzed||ivDocStatus(d)!==status))continue;
   if(tail!=='ALL'&&!summary.tails.includes(tail))continue;
   if(type!=='ALL'&&!summary.types.includes(type))continue;
-  if(s&&!ivUpper([d.doc,...summary.uas,...summary.route,...summary.tails,...groups.map(g=>g.assignment?.id),...d.rows.map(r=>[r.uas,r.airport,r.description,r.country,r.vendor,r.type].join(' '))].join(' ')).includes(s))continue;
+  if(s&&!ivUpper([d.doc,...summary.uas,...summary.route,...summary.tails,...groups.map(g=>g.assignment?.id),...d.rows.map(r=>[r.uas,r.airport,ivInvoiceAirport(r),r.description,r.country,r.vendor,r.type].join(' '))].join(' ')).includes(s))continue;
   docs.push({d,summary});
  }
  return docs.sort((a,b)=>(b.summary.dates.at(-1)||b.summary.end).localeCompare(a.summary.dates.at(-1)||a.summary.end)||b.d.doc.localeCompare(a.d.doc));
@@ -887,6 +925,12 @@ function ivInvoiceCard(d,summary){
  node.addEventListener('toggle',()=>{if(node.open){ivState.opened.add(key);render();}else if(node.isConnected)ivState.opened.delete(key);});
  if(ivState.opened.has(key)){node.open=true;render();}
  return node;
+}
+function ivPeriodTripTable(g,start,end){
+ if(!ivState.analyzed||!ivKnownTail(g.tail)||!start||!end)return '';
+ const candidates=(g.matchItems||[]).filter(x=>ivOverlap(x.start,x.end,ivAdd(start,-1),ivAdd(end,1))).sort((a,b)=>a.start.localeCompare(b.start));
+ const rows=candidates.map(x=>'<tr>'+ivCell(x.t.tail)+ivCell(x.t.id)+ivCell(x.t.route||'—')+ivCell(x.start+' ~ '+x.end)+ivCell(g.assignment?.id===x.t.id?'매칭된 TRIP':ivOverlap(x.start,x.end,start,end)?'기간 내 후보':'±1일 인접 후보')+'</tr>').join('');
+ return '<div class="iv-small"><b>해당 기간 실제 운항 TRIP · '+esc(g.tail)+'</b> · '+esc(start)+' ~ '+esc(end)+' (±1일 포함)</div>'+ivTable(['기재','실제 TRIP','실제 운항 구간','운항 기간 (L/Z)','구분'],rows,'해당 기간 실제 운항 없음');
 }
 function ivManualSelect(g){
  const select=document.createElement('select');select.setAttribute('aria-label',g.uas+' 실제 TRIP 수동 매칭');
@@ -929,17 +973,40 @@ function ivInvoiceFuelData(d,groups){
  }
  return {visits,unassigned,excluded:d.rows.filter(r=>r.type==='FUEL'&&!ivIsSupply(r))};
 }
+// Itemized settlement is independent of quantity reconciliation.
+// Preserve every recorded FUEL line, even when the flight/visit cannot yet be matched.
+function ivFuelChargeTable(rows,assignedRows=new Set(),showInvoice=false){
+ const lines=rows.filter(r=>r.type==='FUEL').sort((a,b)=>a.row-b.row);
+ if(!lines.length)return '';
+ const missing=lines.filter(r=>r.amount===null).length,total=lines.reduce((n,r)=>n+(r.amount??0),0);
+ const headers=[...(showInvoice?['Invoice Number']:[]),'Item Description','QTY','Unit Price (USD)','Amount (USD)','Invoice 공항 / 실제 공항','서비스 기간','급유량 비교'];
+ const body=lines.map(r=>{
+  const supply=ivIsSupply(r);
+  // Do not label a fee's QTY=1 as gallons merely because USG was chosen for supply rows.
+  const unit=r.unit||(supply?byId('ivUnit').value:'');
+  const comparison=supply?(assignedRows.has(r.row)?'공급량 비교 대상':'공급량 · 방문 미확정'):'부대비용 · 급유량 합계 제외';
+  return '<tr>'+(showInvoice?ivCell(r.doc):'')+ivCell(r.description||'—','iv-desc')+
+   ivCell(ivFmt(r.qty,4)+(unit?' '+unit:''),'iv-amount')+ivCell(ivFmt(r.price,4),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+
+   ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+
+   ivCell(comparison+(r.duplicate?' · 중복 확인':''),r.duplicate?'iv-danger':'')+'</tr>';
+ }).join('');
+ return '<div class="iv-small"><b>FUEL 청구 항목별 내역</b> · '+lines.length+'행 · 항목 금액 합계 USD '+esc(ivUSD(total)+(missing?' + 미확정':''))+'</div>'+
+  ivTable(headers,body)+'<p class="iv-small">공급량 비교에는 Fuel Supply Services만 포함합니다. Hook-Up Fee, Minimum Uplift, 세금, 취소 수수료 등은 청구 금액에 포함되지만 실제 급유 수량에는 합산하지 않습니다.</p>';
+}
+
 function ivRenderInvoiceFuel(el,d,groups){
  const supply=d.rows.filter(ivIsSupply),f=ivInvoiceFuelData(d,groups);
- if(!supply.length){el.innerHTML='<p class="hint">실제 연료 공급 항목 없음 · FUEL 부대비용 '+f.excluded.length+'행 (급유량 합계 제외)</p>';return;}
+ const assignedRows=new Set(f.visits.flatMap(x=>x.v.rows.filter(r=>r.doc===d.doc).map(r=>r.row)));
+ const charges=ivFuelChargeTable(d.rows,assignedRows);
+ if(!supply.length){el.innerHTML=charges+'<p class="hint">실제 연료 공급 항목 없음 · FUEL 부대비용 '+f.excluded.length+'행 (급유량 합계 제외)</p>';return;}
  const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
  const body=f.visits.map(x=>{const {g,v,ownQty,allQty,docs,delta,percent,warn,collision,duplicate,status}=x;
   const cls=warn||collision||duplicate?'iv-amount iv-danger':'iv-amount';
-  return '<tr>'+ivCell(g.uas)+ivCell(v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ownQty.raw)+ivCell(ivFmt(ownQty.usg),'iv-amount')+ivCell(ivFmt(allQty.usg),'iv-amount')+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(signed(delta),cls)+ivCell(percent===null?'—':signed(percent)+'%',cls)+ivCell(status+(v.shiftedRows.size?' · ±1일 매칭':'')+(docs.length>1?' · '+docs.length+' Invoice 합산':''),warn||collision||duplicate?'iv-danger':'iv-muted')+ivCell(docs.filter(x=>x!==d.doc).join(' / ')||'—','iv-desc')+'</tr>';
+  return '<tr>'+ivCell(g.uas)+ivCell(v.differentAirportRows.size?[...new Set(v.rows.filter(r=>v.differentAirportRows.has(r.row)).map(r=>r.airport))].join(' / ')+' vs '+v.leg.dep:v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ownQty.raw)+ivCell(ivFmt(ownQty.usg),'iv-amount')+ivCell(ivFmt(allQty.usg),'iv-amount')+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(signed(delta),cls)+ivCell(percent===null?'—':signed(percent)+'%',cls)+ivCell(status+(v.differentAirportRows.size?' · 공항 코드 차이 (후보)':'')+(v.shiftedRows.size?' · ±1일 매칭':'')+(docs.length>1?' · '+docs.length+' Invoice 합산':''),warn||collision||duplicate?'iv-danger':'iv-muted')+ivCell(docs.filter(x=>x!==d.doc).join(' / ')||'—','iv-desc')+'</tr>';
  }).join('');
- el.innerHTML='<p class="iv-small">현재 Invoice의 QTY와 동일 급유 방문에 연결된 전체 Invoice 수량을 구분합니다. 차이와 편차율은 <b>동일 방문의 전체 Invoice 합계 − 운항기록</b> 기준입니다. 여러 Invoice에 같은 방문이 포함되므로 방문 비교값을 Invoice 간 다시 합산하지 마세요. 부대 비용 '+f.excluded.length+'행 제외.</p>'+
+ el.innerHTML=charges+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><p class="iv-small">현재 Invoice의 QTY와 동일 급유 방문에 연결된 전체 Invoice 수량을 구분합니다. 차이와 편차율은 <b>동일 방문의 전체 Invoice 합계 − 운항기록</b> 기준입니다. 여러 Invoice에 같은 방문이 포함되므로 방문 비교값을 Invoice 간 다시 합산하지 마세요. 부대 비용 '+f.excluded.length+'행 제외.</p>'+
  ivTable(['UAS TRIP','공항','서비스 가능 기간 (L / Z)','출발 LEG','현재 Invoice QTY','현재 Invoice USG','방문 전체 Invoice USG','실제 운항 USG','방문 차이 USG','편차율','판정','관련 다른 Invoice'],body,'확정된 급유 방문 없음');
- if(f.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">급유 방문 미확정 '+f.unassigned.length+'행 (비교 제외)</div>'+ivTable(['Excel 행','공항','서비스 기간','QTY','사유'],f.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.row)+ivCell(r.airport)+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty))+ivCell(reason)+'</tr>').join('')));
+ if(f.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">급유 방문 미확정 '+f.unassigned.length+'행 (비교 제외)</div>'+ivTable(['Excel 행','Invoice 공항 / 실제 공항','서비스 기간','Item Description','QTY','Amount USD','사유'],f.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.row)+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(r.description)+ivCell(ivFmt(r.qty))+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join('')));
 }
 function ivBuildInvoiceDetail(body,d,summary){
  const groups=summary.groups,notes=[],mismatch=new Set();
@@ -951,6 +1018,7 @@ function ivBuildInvoiceDetail(body,d,summary){
  if(d.rows.some(r=>r.duplicate))notes.push('동일 청구 항목 중복 의심: 원본 금액 유지.');
  if(d.rows.some(r=>!r.validDate))notes.push('서비스 날짜 미확인 항목이 있습니다.');
  if(d.rows.some(r=>r.inferredTrip||r.inferredTail))notes.push('TRIP 번호 또는 등록번호 일부는 다른 Invoice 정보에서 추정 연결했습니다.');
+ if(ivDocAirportDiff(d))notes.push('Invoice 공항 코드와 실제 운항 공항이 다릅니다. TRIP 연결은 유지하고 양쪽 코드를 표시합니다.');
  if(mismatch.size)notes.push('실제 공항/서비스 기간 확인 대상 '+mismatch.size+'행. TRIP 연결은 유지하며 해당 항목만 확인합니다. 취소/부대비용은 실제 방문이 없을 수 있습니다.');
  const delta=d.total!==null&&!d.lineUnknown?d.total-d.lineSum:null;
  const costs=new Map();for(const r of d.rows){if(!costs.has(r.type))costs.set(r.type,{n:0,sum:0,missing:0});const c=costs.get(r.type);c.n++;if(r.amount===null)c.missing++;else c.sum+=r.amount;}
@@ -964,16 +1032,16 @@ function ivBuildInvoiceDetail(body,d,summary){
   const block=document.createElement('div');block.className='iv-invoice-match';
   block.innerHTML='<b>'+esc(g.uas)+' · '+esc(g.tail||'등록번호 미확인')+'</b> <span class="iv-label '+ivStatusClass(g)+'">'+esc(ivStatusLabel(g))+'</span>'+
    '<div class="hint">'+esc(g.assignment?g.assignment.id+' · '+g.assignment.route+' · '+(g.assignment.start||g.assignment.min||'—')+' ~ '+(g.assignment.end||g.assignment.max||'—'):g.matchReason||ivPendingLabel())+'</div>'+(g.assignment&&g.matchReason?'<div class="iv-small">'+esc(g.matchReason)+'</div>':'');
-  if(ivState.analyzed){block.append(ivManualSelect(g));const info=document.createElement('div');info.className='iv-small';info.textContent='수동 매칭 변경은 같은 UAS TRIP의 모든 Invoice에 적용됩니다.';block.append(info);}
+  if(ivState.analyzed){block.append(ivManualSelect(g));const info=document.createElement('div');info.className='iv-small';info.textContent='수동 매칭 변경은 같은 UAS TRIP의 모든 Invoice에 적용됩니다.';block.append(info);const local=d.rows.filter(r=>r.groupKey===g.key&&r.validDate),start=local.map(r=>r.start).sort()[0],end=local.map(r=>r.end).sort().at(-1);block.insertAdjacentHTML('beforeend',ivPeriodTripTable(g,start,end));}
   matchEl.append(block);
  }
  const visitEl=body.querySelector('.iv-visit-checks'),seen=new Set(),visitRows=[];
- for(const r of d.rows.filter(ivVisitRelevant)){
+ for(const r of d.rows.filter(r=>ivVisitRelevant(r)||ivState.groupByKey.get(r.groupKey)?.visitChecks?.get(r.row)?.status==='AIRPORT_DIFF')){
   const g=ivState.groupByKey.get(r.groupKey),check=g?.visitChecks?.get(r.row);if(!check)continue;
   const key=JSON.stringify([r.groupKey,r.airport,r.start,r.end,check.status]);if(seen.has(key))continue;seen.add(key);
-  visitRows.push('<tr>'+ivCell(r.airport||'—')+ivCell((r.start||'—')+' ~ '+(r.end||'—'))+ivCell(ivDateRanges(check.dates,'L'))+ivCell(ivDateRanges(check.dates,'Z'))+ivCell(ivCheckLabel(check.status),ivCheckNeedsReview(check)?'iv-danger':'')+'</tr>');
+  visitRows.push('<tr>'+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||'—')+' ~ '+(r.end||'—'))+ivCell(ivDateRanges(check.dates,'L'))+ivCell(ivDateRanges(check.dates,'Z'))+ivCell(ivCheckLabel(check.status)+(check.shifted?' (±1일)':''),ivCheckNeedsReview(check)?'iv-danger':'')+'</tr>');
  }
- if(visitRows.length)visitEl.innerHTML='<h3>Invoice 서비스 기간 · 실제 방문 날짜</h3>'+ivTable(['공항','Invoice 서비스 기간','실제 LOCAL','실제 UTC','판정'],visitRows.join(''));
+ if(visitRows.length)visitEl.innerHTML='<h3>Invoice 서비스 기간 · 실제 방문 날짜</h3>'+ivTable(['Invoice 공항 / 실제 공항','Invoice 서비스 기간','실제 LOCAL','실제 UTC','판정'],visitRows.join(''));
  const fuelEl=body.querySelector('.iv-invoice-fuel');if(fuelEl)ivRenderInvoiceFuel(fuelEl,d,groups);
  ivRenderLinePage(body.querySelector('.iv-invoice-lines'),{rows:d.rows},'ALL',1,mismatch);
 }
@@ -1008,7 +1076,7 @@ function ivBuildDetail(body,g){
  const matchInfo=g.assignment?'<b>'+esc(g.assignment.id)+'</b> · '+esc(g.assignment.route)+' · '+esc(g.assignment.start||g.assignment.min)+' ~ '+esc(g.assignment.end||g.assignment.max):'연결된 실제 TRIP 없음';
  const candidateDetails=g.candidates.map(c=>c.t.id+' · '+c.t.route+' · '+(c.t.start||c.t.min||'—')+' · 실제 공항/날짜 근거 '+c.strong+'개').slice(0,8);
  body.innerHTML='<div class="hint">'+esc(g.matchReason||ivPendingLabel())+'</div><div style="margin:6px 0">'+matchInfo+'</div><div class="iv-manual"></div>'+
-  (ivState.analyzed&&candidateDetails.length?'<div class="iv-small">후보 '+esc(candidateDetails.join(' / '))+(g.candidates.length>8?' 외 '+(g.candidates.length-8)+'건':'')+'</div>':'')+
+  ivPeriodTripTable(g,g.start,g.end)+
   (notes.length?'<div class="iv-warnings">'+notes.map(esc).join('<br>')+'</div>':'')+
   '<h3>비용 유형별 항목 합계 (USD)</h3><div class="iv-cost"></div><div class="iv-small">O열(항목 금액) 합계 '+esc(ivUSD(lineTotal))+(lineUnknown?' · 일부 미확정':'')+' / Invoice 총액(중복 제외) '+esc(ivUSD(money.known))+(money.missing?' · '+money.missing+'건 미확정':'')+'</div>'+
   '<h3>급유량 비교</h3><div class="iv-fuel"></div><h3>Invoice 상세</h3><div class="iv-detail-list"></div>';
@@ -1027,7 +1095,8 @@ function ivBuildDetail(body,g){
 function ivRenderFuel(el,g){
  const fuel=ivFuelVisits(g),supply=g.rows.filter(ivIsSupply);
  if(!supply.length&&!fuel.excluded.length){el.innerHTML='<p class="hint">FUEL 항목이 없습니다.</p>';return;}
- if(!g.assignment){el.innerHTML='<p class="hint">실제 TRIP 매칭 후 급유량을 비교할 수 있습니다. Fuel Supply Services '+supply.length+'행, 기타 FUEL '+fuel.excluded.length+'행.</p>';return;}
+ const charges=ivFuelChargeTable(g.rows,new Set(fuel.visits.flatMap(v=>v.rows.map(r=>r.row))),true);
+ if(!g.assignment){el.innerHTML=charges+'<p class="hint">실제 TRIP 매칭 후 급유량을 비교할 수 있습니다. Fuel Supply Services '+supply.length+'행, 기타 FUEL '+fuel.excluded.length+'행.</p>';return;}
  const defaultUnit=byId('ivUnit').value,tol=Number(byId('ivTolerance').value),threshold=Number.isFinite(tol)&&tol>=0?tol:3;
  let comparable=0,sumOps=0,sumInvoice=0,rows='';
  for(const v of fuel.visits){
@@ -1048,11 +1117,11 @@ function ivRenderFuel(el,g){
   let status=!v.rows.length?'Invoice 없음 (파일 범위 확인)':collision?'UAS TRIP 간 동일 방문 중복':duplicate?'중복 항목 의심':unknown?'단위 또는 QTY 미확인':v.actual===null?'운항 급유량 미확인':negative?'음수 QTY 확인':warn?'편차 확인':v.actual===0?'운항기록 0 USG':'비교 가능';
   if(valid){comparable++;sumOps+=v.actual;sumInvoice+=usg;}
   const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
-  rows+='<tr>'+ivCell(v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(raw)+ivCell(v.rows.length&&!unknown?ivFmt(usg):'—','iv-amount')+ivCell(signed(delta),warn?'iv-amount iv-danger':'iv-amount')+ivCell(percent===null?'—':signed(percent)+'%',warn?'iv-amount iv-danger':'iv-amount')+ivCell(status+(v.shiftedRows.size?' · ±1일 매칭':''),warn||collision||duplicate?'iv-danger':'iv-muted')+'</tr>';
+  rows+='<tr>'+ivCell(v.differentAirportRows.size?[...new Set(v.rows.filter(r=>v.differentAirportRows.has(r.row)).map(r=>r.airport))].join(' / ')+' vs '+v.leg.dep:v.leg.dep)+ivCell(ivFuelPeriod(v))+ivCell(v.leg.no)+ivCell(ivFmt(v.actual),'iv-amount')+ivCell(raw)+ivCell(v.rows.length&&!unknown?ivFmt(usg):'—','iv-amount')+ivCell(signed(delta),warn?'iv-amount iv-danger':'iv-amount')+ivCell(percent===null?'—':signed(percent)+'%',warn?'iv-amount iv-danger':'iv-amount')+ivCell(status+(v.differentAirportRows.size?' · 공항 코드 차이 (후보)':'')+(v.shiftedRows.size?' · ±1일 매칭':''),warn||collision||duplicate?'iv-danger':'iv-muted')+'</tr>';
  }
  if(comparable)rows+='<tr><td colspan="3"><b>비교 가능 '+comparable+' 방문 합계</b></td>'+ivCell(ivFmt(sumOps),'iv-amount')+ivCell('—')+ivCell(ivFmt(sumInvoice),'iv-amount')+ivCell((sumInvoice-sumOps>0?'+':'')+ivFmt(sumInvoice-sumOps),'iv-amount')+ivCell(sumOps?ivFmt((sumInvoice-sumOps)/sumOps*100)+'%':'—','iv-amount')+ivCell('미확정 제외')+'</tr>';
- el.innerHTML='<div class="iv-small">Invoice − 운항기록 · USG 환산 / 편차율 = 차이 ÷ 운항기록 × 100. 공급 항목만 포함, 부대 비용 제외 '+fuel.excluded.length+'행. Invoice 기본 단위: '+esc(defaultUnit||'미선택 (단위 없는 행 비교 보류)')+'. 기존 6.7 lbs/USG 추정치 및 음수 0 처리 유지.</div>'+ivTable(['공항','서비스 가능 기간 (L / Z)','출발 LEG','운항 USG','Invoice QTY (원단위)','Invoice USG','차이 USG','편차율','판정'],rows,'급유 방문 비교 대상 없음');
- if(fuel.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">방문 미확정 공급 항목 '+fuel.unassigned.length+'행 (합계 제외)</div>'+ivTable(['Invoice','공항','서비스 기간','QTY','사유'],fuel.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(r.airport)+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty))+ivCell(reason)+'</tr>').join('')));
+ el.innerHTML=charges+'<div class="iv-small"><b>실제 급유량 비교 (공급 항목)</b></div><div class="iv-small">Invoice − 운항기록 · USG 환산 / 편차율 = 차이 ÷ 운항기록 × 100. 공급 항목만 포함, 부대 비용 제외 '+fuel.excluded.length+'행. Invoice 기본 단위: '+esc(defaultUnit||'미선택 (단위 없는 행 비교 보류)')+'. 기존 6.7 lbs/USG 추정치 및 음수 0 처리 유지.</div>'+ivTable(['공항','서비스 가능 기간 (L / Z)','출발 LEG','운항 USG','Invoice QTY (원단위)','Invoice USG','차이 USG','편차율','판정'],rows,'급유 방문 비교 대상 없음');
+ if(fuel.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">방문 미확정 공급 항목 '+fuel.unassigned.length+'행 (합계 제외)</div>'+ivTable(['Invoice','Invoice 공항 / 실제 공항','서비스 기간','Item Description','QTY','Amount USD','사유'],fuel.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(r.description)+ivCell(ivFmt(r.qty))+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join('')));
 }
 function ivRenderDocuments(el,g){
  const type=byId('ivType').value,docs=[...g.docs].map(k=>ivState.docs.get(k)).filter(d=>type==='ALL'||d.rows.some(r=>r.groupKey===g.key&&r.type===type)).sort((a,b)=>a.doc.localeCompare(b.doc));
@@ -1083,7 +1152,7 @@ function ivUpdateHistorySlot(slot){
  const b=document.createElement('button');b.type='button';b.className='outline';b.textContent='INVOICE REVIEW · '+groups.length+' UAS TRIP / '+new Set(groups.flatMap(g=>[...g.docs])).size+' Invoice';
  b.addEventListener('click',()=>{
   showAppTab('invoice',false);byId('ivView').value='INVOICE';byId('ivStatus').value='ALL';byId('ivTail').value='ALL';byId('ivType').value='ALL';byId('ivSearch').value=groups[0].assignment?.id||groups[0].uas;
-  ivState.page=1;ivRender();byId('ivPanel').scrollIntoView({block:'start',behavior:'smooth'});
+  ivRender();byId('ivPanel').scrollIntoView({block:'start',behavior:'smooth'});
  });slot.append(b);
 }
 function ivRefreshHistory(){document.querySelectorAll('.iv-history-slot').forEach(ivUpdateHistorySlot);}
@@ -1091,8 +1160,8 @@ byId('ivFile').addEventListener('change',ivUpload);
 byId('ivSheet').addEventListener('change',ivSelectSheet);
 byId('ivRun').addEventListener('click',ivRun);
 byId('ivClear').addEventListener('click',ivReset);
-for(const id of ['ivView','ivStatus','ivTail','ivType','ivUnit','ivTolerance'])byId(id).addEventListener('change',()=>{if(!['ivUnit','ivTolerance'].includes(id))ivState.page=1;ivRender();});
-let ivSearchTimer;byId('ivSearch').addEventListener('input',()=>{clearTimeout(ivSearchTimer);ivSearchTimer=setTimeout(()=>{ivState.page=1;ivRender();},180);});
+for(const id of ['ivView','ivStatus','ivTail','ivType','ivUnit','ivTolerance'])byId(id).addEventListener('change',()=>ivRender());
+let ivSearchTimer;byId('ivSearch').addEventListener('input',()=>{clearTimeout(ivSearchTimer);ivSearchTimer=setTimeout(()=>{ivRender();},180);});
 
 </script>
 <script src="https://bomi87.github.io/SK-Aviation-portal/common-auth.js?v=trip-history-v2" onerror="document.getElementById('authScreen').textContent='공통 인증 스크립트를 불러오지 못했습니다.'"></script>
