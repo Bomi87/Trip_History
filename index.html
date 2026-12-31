@@ -43,6 +43,14 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 @media(max-width:420px){.iv-upload{grid-template-columns:1fr}.iv-upload>div:first-child{grid-column:auto}.iv-kpi b{font-size:16px}}
 
 .iv-cost-cell{min-width:145px;text-align:right;vertical-align:top;white-space:normal}
+/* Center the actual-trip comparison headers and cells on the same axes. */
+.iv-group .iv-fuel-compare th,.iv-group .iv-fuel-compare td{text-align:center;vertical-align:middle;padding:9px 8px}
+.iv-group .iv-fuel-compare td[colspan]{text-align:left}
+.iv-fuel-compare .iv-cost-cell .iv-cost-button{margin-inline:auto}
+.iv-fuel-compare .iv-fuel-dual{min-width:94px;white-space:nowrap;line-height:1.4}
+.iv-fuel-dual .iv-fuel-main{display:block}
+.iv-fuel-dual .iv-fuel-lbs{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:2px}
+.iv-fuel-dual.iv-danger .iv-fuel-lbs{color:inherit;font-weight:650}
 .iv-cost-button{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;background:#f5f9fd;border:1px solid #c5d5e4;color:var(--navy);padding:5px 8px;min-height:30px;font-size:12px;max-width:100%;font-weight:650;white-space:nowrap;line-height:1.3}
 .iv-cost-button:hover{background:#e6f0fa;border-color:#719cc3}.iv-cost-button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .iv-cost-cell .iv-cost-button{display:flex;margin-left:auto;width:max-content}.iv-cost-cell .iv-cost-button+.iv-cost-button{margin-top:4px}
@@ -368,7 +376,7 @@ byId('portalHome').addEventListener('click',()=>{if(/^https:\/\//.test(PORTAL_HO
 
 /* INVOICE REVIEW — local XLSX parser and comparison module.
    No network dependency, no invoice uploads, no persistent storage. */
-const IV_DAY=86400000, IV_LIMIT=100000;
+const IV_DAY=86400000, IV_LIMIT=100000, IV_LBS_PER_USG=6.7;
 const IV_ALIASES={
  docDate:['document date','invoice date'],doc:['document number','invoice number','document no','invoice no'],
  uas:['trip number','trip no','uas trip number','uas trip no'],type:['doc id','document id','doc type'],
@@ -839,7 +847,7 @@ function ivFuelUnit(s){
  if(['LB','LBS','POUND','POUNDS'].includes(k))return'LBS';
  return '';
 }
-function ivToUsg(q,unit){return !Number.isFinite(q)?null:unit==='USG'?q:unit==='L'?q/3.785411784:unit==='LBS'?q/6.7:null;}
+function ivToUsg(q,unit){return !Number.isFinite(q)?null:unit==='USG'?q:unit==='L'?q/3.785411784:unit==='LBS'?q/IV_LBS_PER_USG:null;}
 function ivFuelVisits(g){
  const t=g.assignment;if(!t)return {visits:[],unassigned:[],excluded:g.rows.filter(r=>r.type==='FUEL'&&!ivIsSupply(r))};
  const legs=t.legs||[],visits=legs.filter(l=>l.actual&&(l.depLocal||l.outUTC)&&l.dep).map((l,i)=>{
@@ -1279,6 +1287,16 @@ function ivLegCalendarDate(local,utc){
 function ivFuelQtyCell(value,note='',cls='iv-amount',title=''){
  return '<td class="'+cls+'"'+(title?' title="'+esc(title)+'"':'')+'>'+esc(Number.isFinite(value)?ivFmt(value):'—')+(note?'<div class="iv-small">'+esc(note)+'</div>':'')+'</td>';
 }
+function ivFuelDualCell(usg,lbs,{diff=false,warn=false,note='',title=''}={}){
+ const fmt=(n,d)=>Number.isFinite(n)?(diff&&n>0?'+':'')+ivFmt(n,d):'—';
+ const primary=Number.isFinite(usg)?fmt(usg,2)+' USG':'—';
+ const secondary=Number.isFinite(lbs)?'<span class="iv-fuel-lbs">('+esc(fmt(lbs,0))+' lbs)</span>':'';
+ return '<td class="iv-amount iv-fuel-dual'+(warn?' iv-danger':'')+'"'+(title?' title="'+esc(title)+'"':'')+'><span class="iv-fuel-main">'+esc(primary)+'</span>'+secondary+(note?'<div class="iv-small">'+esc(note)+'</div>':'')+'</td>';
+}
+function ivFuelDiffCell(delta,warn){
+ const lbs=Number.isFinite(delta)?Math.sign(delta)*Math.round(Math.abs(delta)*IV_LBS_PER_USG):null;
+ return ivFuelDualCell(delta,lbs,{diff:true,warn,title:Number.isFinite(delta)?'LBS 환산: 1 USG = '+IV_LBS_PER_USG+' lbs':''});
+}
 function ivActualFuelTable(groups,d=null){
  const selected=new Map();
  for(const g of groups){
@@ -1298,7 +1316,7 @@ function ivActualFuelTable(groups,d=null){
  if(!selected.size)return headline+'<p class="hint">'+esc(ivState.analyzed?'해당 기간 실제 TRIP 급유 기록을 연결하지 못했습니다.':'실제 운항 자동 조회 후 급유 기록을 표시합니다.')+'</p>';
  const threshold=ivFuelTolerance();
  const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
- let content=headline+'<p class="iv-small">동일 TRIP에 연결된 모든 Invoice의 방문별 공급량 합계입니다. 날짜: LOCAL (UTC). 차이 = Invoice USG − 실제 USG · 편차율 = 차이 ÷ 실제 USG × 100. 허용 편차 '+esc(ivFmt(threshold))+'% 초과 시 빨간색. 미청구/단위 미확인/중복·미확정은 0으로 간주하지 않습니다. 비연료 비용 금액을 클릭하면 항목별 상세가 열립니다. 공항·기간 기준 복수 LEG 후보는 별도 표기합니다.</p>';
+ let content=headline+'<p class="iv-small">동일 TRIP에 연결된 모든 Invoice의 방문별 공급량 합계입니다. 날짜: LOCAL (UTC). Diff = Invoice USG − Log USG · LBS 환산: 1 USG = '+IV_LBS_PER_USG+' lbs · 편차율 = Diff ÷ Log USG × 100. 허용 편차 '+esc(ivFmt(threshold))+'% 초과 시 빨간색. 미청구/단위 미확인/중복·미확정은 0으로 간주하지 않습니다. 비연료 비용 금액을 클릭하면 항목별 상세가 열립니다. 공항·기간 기준 복수 LEG 후보는 별도 표기합니다.</p>';
  for(const {t,confirmed,rows,groups:tripGroups} of selected.values()){
   if(confirmed)for(const g of ivState.matches.get(t.id)||[])tripGroups.set(g.key,g);
   const linkedGroups=[...tripGroups.values()],chargeRows=[...new Map(linkedGroups.flatMap(g=>g.rows).map(r=>[r.row,r])).values()];
@@ -1310,19 +1328,16 @@ function ivActualFuelTable(groups,d=null){
   const legs=(t.legs||[]).filter(l=>l.actual);
   const factVisits=new Map(ivFuelVisits({assignment:t,rows:[]}).visits.map(v=>[v.leg,v]));
   const costs=confirmed?ivLegNonFuel(t,chargeRows,linkedGroups):{byLeg:new Map(),unassigned:[]};
-  let totalLbs=0,totalUsg=0,knownLbs=0,knownUsg=0,compActual=0,compInvoice=0,comparable=0;
   const body=legs.map(l=>{
    const linked=links.get(l),v=linked?.v||factVisits.get(l);
    const lbs=Number.isFinite(l.fuelUplift?.lbs)?Math.max(0,l.fuelUplift.lbs):null;
    const usg=Number.isFinite(l.fuelUplift?.usg)?Math.max(0,l.fuelUplift.usg):null;
-   if(lbs!==null){totalLbs+=lbs;knownLbs++;}if(usg!==null){totalUsg+=usg;knownUsg++;}
    const fuelRows=confirmed?[...new Map((linked?.rows||[]).map(r=>[r.row,r])).values()]:[];
    const all=ivQtySummary(fuelRows);
    const docs=new Set(fuelRows.map(r=>r.doc)),collision=!!v&&((ivState.fuelOwners.get(v.key)?.size||0)>1||(linked?.keys.size||0)>1),duplicate=fuelRows.some(r=>r.duplicate);
    const valid=confirmed&&fuelRows.length>0&&all.usg!==null&&usg!==null&&!collision&&!duplicate;
    const delta=valid?all.usg-usg:null,percent=valid&&usg>0?delta/usg*100:null;
    const warn=valid&&ivFuelExceeds(usg,delta,percent,threshold);
-   if(valid){comparable++;compActual+=usg;compInvoice+=all.usg;}
    const unresolvedAtVisit=unassignedFuel.some(({r})=>{
     if(!r.validDate||!v)return false;
     const code=ivInvoiceAirport(r),airport=ivAirport(l.dep),same=!code||code===airport||code===ivAirport(l.depIata)||(ivGenericAirport(code)&&airport.startsWith(code.slice(0,2)));
@@ -1336,17 +1351,12 @@ function ivActualFuelTable(groups,d=null){
    const sourceTitle=fuelRows.length?'공급 Invoice: '+[...docs].join(' / '):'';
    const tone=warn?'iv-amount iv-danger':'iv-amount';
    return '<tr>'+ivCell(l.no??'—')+ivCell((l.dep||'—')+' → '+(l.arr||'—'))+ivCell(ivLegCalendarDate(l.depLocal,l.outUTC))+ivCell(ivLegCalendarDate(l.arrLocal,l.inUTC))+
-    ivFuelQtyCell(lbs,'','iv-amount',lbs===null?l.fuelUplift?.reason||'급유량 미확인':'')+
-    ivFuelQtyCell(usg,usg===null?'기록 미확인':'','iv-amount',usg===null?l.fuelUplift?.reason||'급유량 미확인':'')+
-    ivFuelQtyCell(all.usg,qtyNote,'iv-amount',sourceTitle)+ivCell(signed(delta),tone)+ivCell(percent===null?'—':signed(percent)+'%',tone)+
+    ivFuelDualCell(usg,lbs,{note:usg===null&&lbs===null?'기록 미확인':'',title:usg===null||lbs===null?l.fuelUplift?.reason||'일부 급유량 미확인':''})+
+    ivFuelQtyCell(all.usg,qtyNote,'iv-amount',sourceTitle)+ivFuelDiffCell(delta,warn)+ivCell(percent===null?'—':signed(percent)+'%',tone)+
     ivNonFuelTotalCell(costs.byLeg.get(l)||[],d,t,l)+'</tr>';
   }).join('');
-  const missing=Math.max(legs.length-knownLbs,legs.length-knownUsg);
-  const totalRow=confirmed&&legs.length?'<tr><td colspan="4"><b>전체 TRIP 기록 확인분 합계</b></td>'+ivCell(knownLbs?ivFmt(totalLbs):'—','iv-amount')+ivCell(knownUsg?ivFmt(totalUsg):'—','iv-amount')+'<td colspan="4" class="iv-small">'+esc((missing?'일부 기록 미확인 '+missing+' LEG · ':'')+'Invoice 간 실제 급유량 중복 합산 주의')+'</td></tr>':'';
-  const sumDelta=compInvoice-compActual,sumPct=compActual>0?sumDelta/compActual*100:null,sumWarn=ivFuelExceeds(compActual,sumDelta,sumPct,threshold);
-  const compareRow=confirmed&&comparable>1?'<tr><td colspan="5"><b>동일 비교 대상 '+comparable+' LEG 합계</b></td>'+ivCell(ivFmt(compActual),'iv-amount')+ivCell(ivFmt(compInvoice),'iv-amount')+ivCell(signed(sumDelta),sumWarn?'iv-amount iv-danger':'iv-amount')+ivCell(sumPct===null?'—':signed(sumPct)+'%',sumWarn?'iv-amount iv-danger':'iv-amount')+'<td class="iv-small">미확정 제외</td></tr>':'';
   content+='<div class="iv-small" style="margin-top:10px"><b>'+esc(t.tail+' · '+t.id+' · '+(t.route||'—'))+'</b> <span class="iv-label '+(confirmed?'iv-ok':'iv-review')+'">'+(confirmed?'매칭된 실제 TRIP':'미확정 후보 TRIP')+'</span></div>'+
-   ivTable(['LEG','운항 구간','출발','도착','실제 급유 LBS','실제 급유 USG','Invoice USG','차이 USG','편차율','비연료 비용 (USD)'],body+totalRow+compareRow,'실제 운항 LEG 없음');
+   ivTable(['LEG','운항 구간','출발','도착','Log 급유량','Invoice USG','Diff','편차율','비연료 비용 (USD)'],body,'실제 운항 LEG 없음','iv-fuel-compare');
   if(confirmed&&unassignedFuel.length){
    const pending=[...new Map(unassignedFuel.map(x=>[x.r.row,x])).values()];
    content+='<details class="iv-docs"><summary>TRIP 공급량 매칭 미확정 '+pending.length+'행</summary>'+ivTable(['Invoice','공항','서비스 기간','원본 QTY','Amount USD','사유'],pending.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(r.airport||'—')+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join(''))+'</details>';
@@ -1411,8 +1421,8 @@ function ivGroupCard(g){
  if(ivState.opened.has(g.key)){d.open=true;render();}
  return d;
 }
-function ivTable(headers,body,empty='데이터 없음'){
- return '<div class="tablewrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td colspan="'+headers.length+'" class="small">'+esc(empty)+'</td></tr>')+'</tbody></table></div>';
+function ivTable(headers,body,empty='데이터 없음',tableClass=''){
+ return '<div class="tablewrap"><table'+(tableClass?' class="'+esc(tableClass)+'"':'')+'><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td colspan="'+headers.length+'" class="small">'+esc(empty)+'</td></tr>')+'</tbody></table></div>';
 }
 function ivCell(v,cls=''){return'<td'+(cls?' class="'+cls+'"':'')+'>'+esc(v??'—')+'</td>';}
 function ivFindVisitMismatch(g){if(!g.assignment)return [];const checks=g.visitChecks||ivVisitChecks(g);return g.rows.filter(r=>ivCheckNeedsReview(checks.get(r.row)));}
