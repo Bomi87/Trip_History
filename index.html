@@ -1827,7 +1827,8 @@ function ivLegNonFuel(t,rows,groups,includeFuelFees=false){
   const matches=(source,shift)=>source.filter(v=>v.periods.some(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-shift),ivAdd(r.end,shift))));
   const distinct=xs=>[...new Set(xs.map(v=>v.leg))];
   const allGroup=groupMap.get(r.groupKey),allowShift=!!allGroup&&ivNoNeighborTrip(allGroup,r,t.id);
-  const exact=matches(atAirport,0),genericExact=exact.length?[]:matches(prefix,0);
+  const exactUTC=r.type!=='FUEL'?atAirport.filter(v=>ivOverlap(...v.periods[1],r.start,r.end)):[];
+  const exact=exactUTC.length?exactUTC:matches(atAirport,0),genericExact=exact.length?[]:matches(prefix,0);
   const near=exact.length||genericExact.length||!allowShift?[]:matches(atAirport,1);
   const genericNear=exact.length||genericExact.length||near.length||!allowShift?[]:matches(prefix,1);
   let selected=exact.length?exact:genericExact.length?genericExact:near.length?near:genericNear;
@@ -1845,6 +1846,10 @@ function ivLegNonFuel(t,rows,groups,includeFuelFees=false){
    const airport=airports.length===1?airports[0]:'';
    const kinds=[...new Set(selected.filter(v=>v.leg===candidates[0]&&v.airport===airport).map(v=>v.kind))];
    byLeg.get(candidates[0]).push({r,reason,airport,visitKind:kinds.length===1?kinds[0]:''});
+  }else if(candidates.length>1&&(exact.length||near.length)&&new Set(selected.map(v=>v.airport)).size===1){
+   const airport=selected[0].airport;
+   const relatedLegs=[...new Set(selected.flatMap(v=>[v.leg,...(v.kind==='GROUND'?[ivGroundArrivalLeg(t,v.leg,airport)].filter(Boolean):[])]))];
+   unassigned.push({r,reason:reason+' · 복수 실제 방문 후보 (중복 배정 없음)',airport,relatedLegs});
   }else unassigned.push({r,reason:candidates.length>1?'복수 LEG 후보 ('+candidates.map(l=>l.no).join(', ')+')':'해당 기간 LEG 미확정'});
  }
  return {byLeg,unassigned};
@@ -1887,7 +1892,7 @@ function ivCostDrawerMarkup(data){
     (r.vendor?'<div class="iv-cost-meta">'+esc(r.vendor)+'</div>':'')+
     '<div class="iv-cost-meta">'+esc(reason+(r.duplicate?' · 반복 확인':''))+'</div></div>').join('')+'</section>';
  }).join('');
- return {title:label+' · 비용 상세',subtitle:t.tail+' · '+t.id+(leg?' · LEG '+leg.no+' · '+(leg.dep||'—')+' → '+(leg.arr||'—'):' · LEG 미확정'),html:summary+groups};
+ return {title:label+' · 비용 상세',subtitle:t.tail+' · '+t.id+(leg?' · LEG '+leg.no+' · '+(leg.dep||'—')+' → '+(leg.arr||'—'):items.every(x=>x.airport&&x.relatedLegs?.length)?' · 관련 LEG 공통 비용':' · LEG 미확정'),html:summary+groups};
 }
 // Excel row + document identity, not the amount or description: equal charges can be different items.
 function ivCostItemKey(doc,row){return JSON.stringify([String(doc),String(row)]);}
@@ -2010,7 +2015,7 @@ function ivActualFuelTable(groups,d=null){
    }
    visibleLegs=legs.filter(l=>relevant.has(l));
   }else if(confirmed)costs=ivLegNonFuel(t,chargeRows,linkedGroups);
-  const body=visibleLegs.map(l=>{
+  let body=visibleLegs.map(l=>{
    const prefix='<tr>'+ivCell(l.no??'—')+ivCell((l.dep||'—')+' → '+(l.arr||'—'))+ivCell(ivLegCalendarDate(l.depLocal,l.outUTC))+ivCell(ivLegCalendarDate(l.arrLocal,l.inUTC));
    const costCell=showCosts?ivNonFuelTotalCell(costs.byLeg.get(l)||[],d,t,l,relatedCosts.get(l)):'';
    if(!showFuel)return prefix+costCell+'</tr>';
@@ -2042,18 +2047,24 @@ function ivActualFuelTable(groups,d=null){
     ivFuelQtyCell(all.usg,qtyNote,'iv-amount',sourceTitle)+ivFuelDiffCell(delta,warn)+ivCell(percent===null?'—':signed(percent)+'%',tone)+
     costCell+'</tr>';
   }).join('');
+  const common=new Map(),pendingCosts=[];
+  for(const x of costs.unassigned){if(x.airport&&x.relatedLegs?.length){if(!common.has(x.airport))common.set(x.airport,[]);common.get(x.airport).push(x);}else pendingCosts.push(x);}
+  if(showCosts){
+   const extra=showFuel?'<td colspan="4" class="iv-muted">—</td>':'';
+   for(const [airport,items] of common){
+    const refs=[...new Set(items.flatMap(x=>x.relatedLegs.map(l=>l.no)))].sort((a,b)=>Number(a)-Number(b));
+    body+='<tr>'+ivCell(refs.join(', '))+ivCell(airport+' 공통 비용')+ivCell('—')+ivCell('—')+extra+'<td class="iv-cost-cell">'+ivCostButton(items,d,t,null,airport)+'<div class="iv-small">관련 LEG 공통 · 중복 배정 없음</div></td></tr>';
+   }
+   if(pendingCosts.length)body+='<tr>'+ivCell('—')+ivCell('LEG 미확정')+ivCell('—')+ivCell('—')+extra+'<td class="iv-cost-cell">'+ivCostButton(pendingCosts,d,t,null,'미확정 '+pendingCosts.length+'행')+'</td></tr>';
+  }
   const fos=ivFosNumber(t),tripRef=fos?'FOS '+fos:(t.id&&ivTailKey(t.id)!==ivTailKey(t.tail)?t.id:'');
   content+='<div class="iv-small" style="margin-top:10px">'+ivAircraftTag(t.tail)+' <b>'+esc(tripRef+(d?'':' · '+(t.route||'—')))+'</b> <span class="iv-label '+(confirmed?'iv-ok':'iv-review')+'">'+(confirmed?'매칭된 실제 TRIP':'미확정 후보 TRIP')+'</span></div>';
-  if(visibleLegs.length||!d)content+=ivTable(headers,body,'실제 운항 LEG 없음','iv-fuel-compare')+(visibleLegs.length?'<div class="iv-small iv-leg-date-note">날짜: Local 기준 (괄호 안은 UTC 기준)</div>':'');
+  if(body||!d)content+=ivTable(headers,body,'실제 운항 LEG 없음','iv-fuel-compare')+(visibleLegs.length?'<div class="iv-small iv-leg-date-note">날짜: Local 기준 (괄호 안은 UTC 기준)</div>':'');
   else content+='<p class="hint">현재 Invoice 서비스 항목에 특정할 수 있는 LEG가 없습니다. 아래 원본 청구 항목을 확인하세요.</p>';
   if(!d&&confirmed&&unassignedFuel.length){
    const pending=[...new Map(unassignedFuel.map(x=>[x.r.row,x])).values()];
    content+='<details class="iv-docs"><summary>TRIP 공급량 매칭 미확정 '+pending.length+'행</summary>'+ivTable(['Invoice','공항','서비스 기간','원본 QTY','Amount USD','사유'],pending.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(r.airport||'—')+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join(''))+'</details>';
   }
-  const common=new Map(),pendingCosts=[];
-  for(const x of costs.unassigned){if(x.airport&&x.relatedLegs?.length){if(!common.has(x.airport))common.set(x.airport,[]);common.get(x.airport).push(x);}else pendingCosts.push(x);}
-  for(const [airport,items] of common)content+='<div class="iv-small" style="margin-top:7px">'+ivCostButton(items,d,t,null,airport+' 공통 비용 '+items.length+'행')+' · 관련 LEG '+esc([...new Set(items.flatMap(x=>x.relatedLegs.map(l=>l.no)))].join(', '))+' · 중복 배정 없음</div>';
-  if(pendingCosts.length)content+='<div class="iv-small" style="margin-top:7px">'+ivCostButton(pendingCosts,d,t,null,'LEG 미확정 '+pendingCosts.length+'행')+' · 공항별 합계에서 제외</div>';
   if(unassignedFeeCount)content+='<p class="iv-small">FUEL 부대비용 '+unassignedFeeCount+'행 · 관련 LEG 미확정 (청구 항목은 아래 Invoice 항목별 상세에 표시)</p>';
  }
  return content;
