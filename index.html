@@ -35,12 +35,12 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .app-tabs{position:sticky;top:0;z-index:20;display:flex;gap:6px;padding:7px;background:#e5ebf2;border:1px solid var(--line);border-radius:10px;margin-bottom:16px;box-shadow:0 4px 10px rgba(24,52,78,.08)}.app-tabs button{flex:1;background:transparent;color:var(--muted);border:1px solid transparent;min-height:40px;font-size:14px}.app-tabs button[aria-selected="true"]{background:#fff;color:var(--navy);border-color:#b8c7d8;box-shadow:0 1px 4px rgba(20,40,60,.09)}.app-tabs button:focus-visible{outline:2px solid var(--blue)}@media(max-width:480px){.app-tabs button{font-size:12px;padding:8px 6px}}
 /* INVOICE REVIEW — isolated styles */
 .iv-panel{margin-top:0}.iv-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.iv-title h2{font-size:17px}.iv-toggle{cursor:pointer;list-style:none}.iv-toggle::-webkit-details-marker{display:none}.iv-toggle:after{content:'⌄';margin-left:10px;color:var(--muted)}
-.iv-intro{margin:12px 0}.iv-upload{display:grid;grid-template-columns:minmax(200px,2fr) minmax(130px,1fr) minmax(130px,1fr);gap:12px;align-items:end}.iv-upload input[type=file]{padding:7px;min-width:0}.iv-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.iv-intro{margin:12px 0}.iv-upload{display:grid;grid-template-columns:minmax(200px,2fr) minmax(130px,1fr) minmax(130px,1fr);gap:12px;align-items:start}.iv-upload>div{min-width:0}.iv-upload input,.iv-upload select{display:block;width:100%;height:42px;min-height:42px;min-width:0;margin:0}.iv-upload input[type=file]{padding:7px}#ivRestoredFile{margin-top:3px}.iv-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .iv-controls>*{min-width:0}.iv-controls select,.iv-controls input{width:auto;max-width:100%;min-height:36px;font-size:13px}.iv-controls input[type=search]{flex:1;min-width:130px}.iv-controls button{min-height:36px;padding:7px 11px}
 .iv-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0}.iv-kpi{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0}.iv-kpi b{display:block;font-size:18px;overflow-wrap:anywhere}.iv-kpi small{color:var(--muted);font-size:11px}
 .iv-group{border:1px solid #bdcbd8;border-radius:9px;margin:9px 0;background:#fff}.iv-group>summary{display:grid;grid-template-columns:minmax(140px,1.2fr) minmax(140px,2fr) auto auto;align-items:center;gap:10px;padding:12px;cursor:pointer;list-style:none}.iv-group>summary::-webkit-details-marker{display:none}.iv-group[open]>summary{background:#f5f8fb;border-bottom:1px solid var(--line)}.iv-group-body{padding:12px;min-width:0}.iv-group-body h3{margin:15px 0 7px}.iv-group-body select{font-size:13px}.iv-label{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:3px 7px;border:1px solid;border-radius:5px;white-space:nowrap}.iv-ok{color:#24643d;background:#edf7ed;border-color:#a8cfad}.iv-review{color:#8c5108;background:#fff4df;border-color:#e6c68e}.iv-none{color:#8e2540;background:#fff0f2;border-color:#e5bac4}.iv-amount{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}.iv-group .tablewrap{margin:7px 0}.iv-group table{font-size:12px;min-width:760px}.iv-group td{padding:8px 9px}.iv-group td.iv-desc{min-width:210px;max-width:350px;white-space:normal}.iv-warnings{padding:9px 11px;border-radius:7px;background:#fff7e8;color:#79501a;font-size:12px;line-height:1.6;margin:8px 0}.iv-pager{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0}.iv-pager button{min-height:32px;padding:5px 10px}.iv-history-slot{margin-top:15px}.iv-history-slot button{text-align:left}.iv-docs{margin:8px 0}.iv-docs>summary{cursor:pointer;color:var(--blue);font-weight:650}.iv-danger{color:#b91c1c;font-weight:700}.iv-muted{color:var(--muted)}.iv-small{font-size:11px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}.iv-group-summary-id{font-weight:750;overflow-wrap:anywhere}.iv-group-route{overflow-wrap:anywhere;min-width:0}
 @media(max-width:850px){.iv-upload{grid-template-columns:1fr 1fr}.iv-upload>div:first-child{grid-column:1/-1}.iv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.iv-group>summary{grid-template-columns:minmax(0,1fr) auto}.iv-group-route{grid-row:2;grid-column:1/-1}.iv-group>summary .iv-amount{grid-column:2;grid-row:2;text-align:right}.iv-group-route{padding-right:90px}.iv-group-body{padding:9px}.iv-controls input[type=search]{flex-basis:100%}}
-@media(max-width:420px){.iv-upload{grid-template-columns:1fr}.iv-upload>div:first-child{grid-column:auto}.iv-kpi b{font-size:16px}}
+@media(max-width:550px){.iv-upload{grid-template-columns:1fr}.iv-upload>div:first-child{grid-column:auto}}@media(max-width:420px){.iv-kpi b{font-size:16px}}
 
 .iv-cost-cell{min-width:145px;text-align:right;vertical-align:top;white-space:normal}
 /* Center the actual-trip comparison headers and cells on the same axes. */
@@ -109,7 +109,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-ledger-block-total{color:var(--navy);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .iv-ledger .iv-ledger-block .iv-invoice{border-left:0;border-right:0;border-radius:0;margin:0}
 .iv-ledger .iv-ledger-block .iv-invoice:last-child{border-bottom:0}
-@media(max-width:900px){.iv-ledger-block{margin:10px 0 14px}.iv-ledger-block-head{padding:8px 10px}.iv-ledger .iv-ledger-block .iv-invoice{border-top:0;border-left:0;border-right:0;margin:0;border-radius:0}.iv-ledger-block-total{font-size:11px}}.iv-ledger .iv-invoice>summary{padding:11px 13px;min-height:64px;font-size:12px}
+@media(max-width:960px){.iv-ledger-block{margin:10px 0 14px}.iv-ledger-block-head{padding:8px 10px}.iv-ledger .iv-ledger-block .iv-invoice{border-top:0;border-left:0;border-right:0;margin:0;border-radius:0}.iv-ledger-block-total{font-size:11px}}.iv-ledger .iv-invoice>summary{padding:11px 13px;min-height:64px;font-size:12px}
 .iv-ledger .iv-invoice>summary:hover{background:#f5f8fb}.iv-ledger .iv-invoice[open]>summary{background:#eaf2fa}
 .iv-ledger .iv-invoice>summary>div{min-width:0}.iv-ledger .iv-invoice>summary .iv-group-route{padding:0;grid-row:auto;grid-column:auto;font-size:12px}
 .iv-ledger .iv-invoice>summary .iv-amount{grid-column:auto;grid-row:auto;font-size:13px}.iv-ledger .iv-invoice .iv-small{font-size:10px}
@@ -131,6 +131,8 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-invoice-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
 .iv-type-tag{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid var(--cat-border);background:var(--cat-bg);color:var(--cat-ink);padding:2px 6px;border-radius:4px;font-size:10px;font-weight:750;line-height:1.35}
 .iv-list-meta{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-bottom:8px}
+.iv-list-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px}
+#ivCollapseAll{font-size:12px;min-height:32px;padding:5px 10px;white-space:nowrap}
 .iv-list-meta #ivListCount,.iv-list-meta #ivFilteredTotal{margin:0}.iv-list-meta #ivFilteredTotal{font-size:12px;color:var(--navy);font-variant-numeric:tabular-nums;font-weight:650}
 @media(max-width:550px){.iv-category-tabs{gap:6px}.iv-category-button{padding:7px 9px;min-height:36px}}
 .iv-audit-tag{font-size:10px;margin-top:2px;line-height:1.4;overflow-wrap:anywhere;color:#79501a}
@@ -144,7 +146,16 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 @media(prefers-reduced-motion:reduce){.iv-ledger .iv-invoice.iv-repeat-flash>summary{animation:none;background:#fff0a6}}
 .iv-repeat-status{font-size:12px;color:#79501a;margin:5px 0;padding:6px 9px;border-radius:5px;background:#fff6ce}.iv-invoice-audit-status{margin:0 0 8px}.iv-invoice-audit-status+.iv-settle-kpis{margin-top:0}.iv-audit-detail{border:1px solid var(--line);background:#f5f8fb;border-radius:8px;padding:12px;margin:10px 0}.iv-audit-detail-flag{margin:8px 0}.iv-audit-kpi-priority b{color:#b91c1c}.iv-audit-kpi-check b{color:#9a5800}.iv-audit-kpi-clear b{color:#24643d}
 
-@media(max-width:900px){.iv-ledger-head{display:none!important}.iv-ledger .iv-invoice{border:1px solid var(--line);border-radius:8px;margin:7px 0}.iv-ledger .iv-invoice>summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;padding:10px 12px}.iv-ledger .iv-invoice>summary>div:first-child,.iv-ledger .iv-invoice>summary>div:nth-child(2),.iv-ledger .iv-invoice>summary>div:last-child{grid-column:1/-1}.iv-ledger .iv-invoice>summary .iv-amount{text-align:left}.iv-ledger .iv-invoice>summary [data-col]:before{content:attr(data-col);display:block;font-size:10px;color:var(--muted);font-weight:500;margin-bottom:2px}.iv-ledger .iv-invoice>summary .iv-group-route{padding-right:0}.iv-ledger .iv-invoice>summary>div:last-child{border-top:1px solid var(--line);padding-top:7px}}
+@media(max-width:960px){.iv-ledger-head{display:none!important}.iv-ledger .iv-invoice{border:1px solid var(--line);border-radius:8px;margin:7px 0}.iv-ledger .iv-invoice>summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;padding:10px 12px}.iv-ledger .iv-invoice>summary>div:first-child,.iv-ledger .iv-invoice>summary>div:nth-child(2),.iv-ledger .iv-invoice>summary>div:last-of-type{grid-column:1/-1}.iv-ledger .iv-invoice>summary .iv-amount{text-align:left}.iv-ledger .iv-invoice>summary [data-col]:before{content:attr(data-col);display:block;font-size:10px;color:var(--muted);font-weight:500;margin-bottom:2px}.iv-ledger .iv-invoice>summary .iv-group-route{padding-right:0}.iv-ledger .iv-invoice>summary>div:last-of-type{border-top:1px solid var(--line);padding-top:7px}}
+/* Right-edge disclosure marker: the same summary remains the only toggle target. */
+.iv-ledger-head,.iv-ledger .iv-invoice>summary{padding-right:40px}
+.iv-ledger .iv-invoice>summary{position:relative}
+.iv-invoice-chevron{position:absolute;right:11px;top:50%;transform:translateY(-50%);width:20px;height:20px;display:grid;place-items:center;border:1px solid #c5d2df;border-radius:5px;background:#f7f9fc;color:#566c82;pointer-events:none}
+.iv-invoice-chevron:before{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-right:3px}
+.iv-invoice[open]>summary .iv-invoice-chevron{color:#285982;background:#dceaf7;border-color:#92b5d4}
+.iv-invoice[open]>summary .iv-invoice-chevron:before{transform:rotate(45deg);margin-right:0;margin-top:-3px}
+.iv-ledger .iv-invoice>summary:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:960px){.iv-ledger .iv-invoice>summary{padding-right:38px}.iv-invoice-chevron{top:16px;transform:none}}
 </style>
 </head>
 <body>
@@ -195,13 +206,13 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <select id="ivView" hidden aria-label="분류 기준"><option value="INVOICE" selected>Invoice별 (정산)</option></select>
 <select id="ivReviewFilter" aria-label="정산 검토 상태"><option value="ALL">전체 정산 상태</option><option value="PRIORITY">검토 우선</option><option value="CHECK">확인 필요</option><option value="CLEAR">특이사항 없음</option><option value="PENDING">운항 조회 전</option></select>
 <select id="ivSort" aria-label="정렬 기준"><option value="TRIP">TRIP 날짜 최신순</option><option value="TRIP_ASC">TRIP 날짜 오래된순</option><option value="TYPE">비용 유형별</option><option value="REVIEW">검토 우선 정렬</option><option value="DATE">Invoice 청구일 최신순</option><option value="AMOUNT">청구 금액 큰 순</option></select>
-<select id="ivStatus" aria-label="매칭 상태"><option value="ALL">전체 매칭 상태</option><option value="MATCHED">자동/수동 매칭</option><option value="REVIEW">확인 필요</option><option value="UNMATCHED">미매칭</option></select>
+<select id="ivStatus" hidden aria-label="매칭 상태"><option value="ALL">전체 매칭 상태</option><option value="MATCHED">자동/수동 매칭</option><option value="REVIEW">확인 필요</option><option value="UNMATCHED">미매칭</option></select>
 <select id="ivTail" aria-label="항공기"><option value="ALL">전체 항공기</option></select>
 <select id="ivType" aria-label="비용 유형"><option value="ALL">전체 비용 유형</option></select>
 <input id="ivSearch" type="search" placeholder="TRIP / Invoice / 공항 / 항목 검색" aria-label="Invoice 검색">
 <label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap" for="ivTolerance">급유 편차 기준(%) <input id="ivTolerance" type="number" min="0" max="1000" step="0.1" value="5" style="width:74px"></label>
 </div>
-<div class="iv-list-meta"><div id="ivListCount" class="status" role="status" aria-live="polite"></div><div id="ivFilteredTotal" hidden></div></div><div id="ivRepeatStatus" class="iv-repeat-status" role="status" aria-live="polite" hidden></div>
+<div class="iv-list-meta"><div id="ivListCount" class="status" role="status" aria-live="polite"></div><div class="iv-list-actions"><div id="ivFilteredTotal" hidden></div><button id="ivCollapseAll" type="button" class="outline" aria-controls="ivList" disabled>전체 접기</button></div></div><div id="ivRepeatStatus" class="iv-repeat-status" role="status" aria-live="polite" hidden></div>
 <div id="ivLedgerHead" class="iv-ledger-head" hidden><div>Invoice / 대상 공항 · 청구일</div><div>관련 LEG / 서비스 기간</div><div>Invoice 총액 (USD)</div><div>예상 총액 (USD)</div><div>총액 검산 차이 (USD)</div><div>급유 편차</div><div>정산 검토</div></div><div id="ivList"></div>
 </div>
 </div>
@@ -499,7 +510,7 @@ const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips
 // Restore only after the signed portal session has been verified for the same email.
 const IV_CACHE_KEYS={book:'trip-history.invoice.book.v1',analysis:'trip-history.invoice.analysis.v1',prefs:'trip-history.invoice.prefs.v1'};
 const ivCache={owner:'',id:'',name:'',stored:false,restoring:false,started:false};
-const IV_CACHE_FIELDS=['ivStatus','ivTail','ivType','ivUnit','ivTolerance','ivReviewFilter','ivSort','ivSearch'];
+const IV_CACHE_FIELDS=['ivTail','ivType','ivUnit','ivTolerance','ivReviewFilter','ivSort','ivSearch'];
 function ivCacheRead(key){
  try{const raw=sessionStorage.getItem(IV_CACHE_KEYS[key]);return raw?JSON.parse(raw):null;}catch(_){return null;}
 }
@@ -579,9 +590,10 @@ async function ivCacheStoreAnalysis(generation){
 function ivCacheValid(record){return !!record&&record.owner===ivCache.owner&&record.id===ivCache.id;}
 function ivCacheApplyFields(pref){
  const fields=pref?.fields||{};
- const selectIds=['ivStatus','ivTail','ivType','ivUnit','ivReviewFilter','ivSort'];
+ const selectIds=['ivTail','ivType','ivUnit','ivReviewFilter','ivSort'];
  // The invoice view is now fixed; ignore a legacy saved UAS TRIP view.
  byId('ivView').value='INVOICE';
+ byId('ivStatus').value='ALL'; // Ignore any legacy hidden match-state preference.
  ivFilters();
  for(const key of selectIds){const el=byId(key),value=fields[key];if(typeof value==='string'&&[...el.options].some(o=>o.value===value))el.value=value;}
  if(typeof fields.ivSearch==='string')byId('ivSearch').value=fields.ivSearch;
@@ -627,6 +639,7 @@ async function ivRestoreCache(){
   }
   if(generation!==ivState.generation||!isAuthorized)return;
   if(Array.isArray(pref?.opened))ivState.opened=new Set(pref.opened.filter(x=>typeof x==='string'));
+ ivNormalizeOpenInvoices();
   const restoredFile=byId('ivRestoredFile');restoredFile.textContent='복원된 파일: '+record.name;restoredFile.hidden=false;
   if(typeof showAppTab==='function')showAppTab(pref?.tab==='history'?'history':'invoice',false);
   if(!restored)ivState.queryStatus=result.range?(pref?.queryStatus==='failed'?'failed':'idle'):'no_dates';
@@ -656,7 +669,7 @@ function ivSetLoading(v){ivState.loading=v;byId('ivRun').disabled=v||!ivState.ra
 function ivClearResults(){
  ivCloseCostDrawer();ivClearRepeatHighlight();ivState.repeatGroups.clear();ivState.costDetails.clear();ivState.fuelMatchedRows.clear();ivState.invoiceLegIndex=null;ivState.auditByDoc.clear();
  ivState.rows=[];ivState.groups=[];ivState.docs=new Map();ivState.trips=[];ivState.matches=new Map();ivState.fuelOwners=new Map();ivState.analyzed=false;ivState.queryStatus='idle';ivState.stats=null;ivState.range=null;ivState.opened.clear();ivState.groupByKey=new Map();
- byId('ivData').hidden=true;byId('ivList').replaceChildren();byId('ivCategoryTabs').replaceChildren();byId('ivFilteredTotal').textContent='';byId('ivListCount').textContent='';byId('ivKpis').replaceChildren();byId('ivNotices').textContent='';ivRefreshHistory();
+ byId('ivData').hidden=true;byId('ivCollapseAll').disabled=true;byId('ivList').replaceChildren();byId('ivCategoryTabs').replaceChildren();byId('ivFilteredTotal').textContent='';byId('ivListCount').textContent='';byId('ivKpis').replaceChildren();byId('ivNotices').textContent='';ivRefreshHistory();
 }
 function ivReset(){
  ++ivState.generation;ivState.workbook=null;ivCacheClear();ivClearResults();
@@ -1373,11 +1386,42 @@ function ivFilteredGroups(){
  const status=byId('ivStatus').value,tail=byId('ivTail').value,type=byId('ivType').value,s=ivUpper(byId('ivSearch').value);
  return ivState.groups.filter(g=>(status==='ALL'||ivState.analyzed&&g.status===status)&&(tail==='ALL'||(g.tail||'UNKNOWN')===tail)&&(type==='ALL'||g.types.has(type))&&(!s||g.searchText.includes(s)||ivUpper(g.assignment?.route).includes(s)||ivUpper(g.assignment?.id).includes(s)));
 }
+// One Invoice disclosure across all TRIP/type blocks and filters, including restored preferences.
+function ivInvoiceOpenKey(key){return typeof key==='string'&&key.startsWith('invoice:');}
+function ivRememberOpenInvoice(key=''){
+ for(const old of ivState.opened)if(ivInvoiceOpenKey(old))ivState.opened.delete(old);
+ if(ivInvoiceOpenKey(key))ivState.opened.add(key);
+}
+function ivNormalizeOpenInvoices(){
+ const keys=[...ivState.opened].filter(ivInvoiceOpenKey);
+ if(keys.length>1)ivRememberOpenInvoice(keys.at(-1));
+}
+function ivUpdateCollapseAll(){
+ byId('ivCollapseAll').disabled=![...ivState.opened].some(ivInvoiceOpenKey);
+}
+function ivCollapseAllInvoices(){
+ ivRememberOpenInvoice();
+ for(const row of document.querySelectorAll('#ivList details.iv-invoice[open]'))row.open=false;
+ ivUpdateCollapseAll();ivCacheSavePrefs();
+}
+function ivInvoiceToggled(node,key,render){
+ // A queued toggle from a replaced or filtered-out DOM row must not overwrite the current preferences.
+ if(!node.isConnected)return;
+ if(node.open){
+  ivRememberOpenInvoice(key);
+  // Native details[name] is immediate; this also supports browsers without named disclosures.
+  for(const other of document.querySelectorAll('#ivList details.iv-invoice[open]'))if(other!==node)other.open=false;
+  render();
+ }else ivState.opened.delete(key);
+ ivUpdateCollapseAll();ivCacheSavePrefs();
+}
 function ivRender(){
  ivCloseCostDrawer();ivState.costDetails.clear();
  if(!ivState.rows.length)return;
  byId('ivData').hidden=false;ivState.auditByDoc=ivBuildAuditIndex();ivRenderKpis();
  const invoiceMode=byId('ivView').value==='INVOICE';
+ if(invoiceMode){ivNormalizeOpenInvoices();byId('ivStatus').value='ALL';}
+ byId('ivCollapseAll').hidden=!invoiceMode;
  ivRenderCategoryTabs(invoiceMode);
  byId('ivList').classList.toggle('iv-ledger',invoiceMode);byId('ivLedgerHead').hidden=!invoiceMode;byId('ivReviewFilter').hidden=!invoiceMode;byId('ivSort').hidden=!invoiceMode;
  let items=invoiceMode?ivFilteredDocs():ivFilteredGroups();
@@ -1392,7 +1436,7 @@ function ivRender(){
  if(invoiceMode&&['TRIP','TRIP_ASC','TYPE'].includes(sort)){
   for(const block of ivInvoiceBlocks(items,sort))frag.append(ivInvoiceBlockNode(block,sort));
  }else for(const item of items)frag.append(invoiceMode?ivInvoiceCard(item.d,item.summary):ivGroupCard(item));
- byId('ivList').replaceChildren(frag);ivRefreshRepeatHighlight();
+ byId('ivList').replaceChildren(frag);ivRefreshRepeatHighlight();ivUpdateCollapseAll();
  byId('ivListCount').textContent='총 '+items.length.toLocaleString('ko-KR')+(invoiceMode?' Invoice':' UAS TRIP');
  const subtotal=byId('ivFilteredTotal');subtotal.hidden=!invoiceMode;
  if(invoiceMode){
@@ -1609,7 +1653,7 @@ function ivInvoiceLegMarkup(d,summary,tripBlockKey){
 }
 function ivInvoiceCard(d,summary,tripBlockKey=''){
  const node=document.createElement('details'),key='invoice:'+d.doc;
- node.className='iv-group iv-invoice';node.dataset.key=key;node.dataset.doc=d.doc;
+ node.className='iv-group iv-invoice';node.name='iv-invoice-accordion';node.dataset.key=key;node.dataset.doc=d.doc;
  const a=ivState.auditByDoc.get(d.doc)||ivBuildAuditIndex().get(d.doc);node.dataset.audit=a.state;
  const dates=summary.dates.join(' / ')||'Invoice Date 미기재',targets=ivInvoiceTargets(d);
  const refs=[...new Set(summary.groups.map(g=>ivFosNumber(g.assignment)).filter(Boolean))];
@@ -1625,10 +1669,10 @@ function ivInvoiceCard(d,summary,tripBlockKey=''){
   '<div class="iv-group-route">'+ivInvoiceLegMarkup(d,summary,tripBlockKey)+'<div class="iv-small iv-invoice-service-date">'+esc(period)+'</div>'+(extraRef?'<div class="iv-small iv-invoice-ref">'+esc(extraRef)+'</div>':'')+'</div>'+
   '<div class="iv-amount" data-col="Invoice 총액 (USD)"><b>'+esc(amount)+'</b></div><div class="iv-amount" data-col="예상 총액 (USD)"><b>'+esc(ivUSD(expectedTotal))+'</b><div class="iv-small">항목 '+esc(ivUSD(d.lineSum)+(d.lineUnknown?' + 미확정':''))+'</div></div>'+
   '<div class="iv-amount '+adminTone+'" data-col="총액 검산 차이 (USD)"><b>'+esc(ivSignedMoney(admin.variance))+'</b><div class="iv-small">'+esc(admin.delta===null?'미확정':'Admin '+ivSignedMoney(admin.delta)+(admin.credit?' · Credit':''))+'</div></div>'+
-  '<div class="iv-amount" data-col="급유 편차">'+ivAuditFuelSummary(a)+'</div><div data-col="정산 검토">'+ivAuditBadge(a)+'</div></summary><div class="iv-group-body"></div>';
+  '<div class="iv-amount" data-col="급유 편차">'+ivAuditFuelSummary(a)+'</div><div data-col="정산 검토">'+ivAuditBadge(a)+'</div><span class="iv-invoice-chevron" aria-hidden="true"></span></summary><div class="iv-group-body"></div>';
  const body=node.lastElementChild;let built=false;
  const render=()=>{if(!built){ivBuildInvoiceDetail(body,d,summary);built=true;}};
- node.addEventListener('toggle',()=>{if(node.open){ivState.opened.add(key);render();}else if(node.isConnected)ivState.opened.delete(key);ivCacheSavePrefs();});
+ node.addEventListener('toggle',()=>ivInvoiceToggled(node,key,render));
  if(ivState.opened.has(key)){node.open=true;render();}
  return node;
 }
@@ -2068,6 +2112,7 @@ byId('ivFile').addEventListener('change',ivUpload);
 byId('ivSheet').addEventListener('change',ivSelectSheet);
 byId('ivRun').addEventListener('click',ivRun);
 byId('ivClear').addEventListener('click',ivReset);
+byId('ivCollapseAll').addEventListener('click',ivCollapseAllInvoices);
 for(const id of ['ivView','ivStatus','ivTail','ivType','ivUnit','ivTolerance','ivReviewFilter','ivSort'])byId(id).addEventListener('change',()=>ivRender());
 let ivSearchTimer;byId('ivSearch').addEventListener('input',()=>{clearTimeout(ivSearchTimer);ivSearchTimer=setTimeout(()=>{ivRender();},180);});
 if(typeof window!=='undefined')window.addEventListener('pagehide',ivCacheSavePrefs);
