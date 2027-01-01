@@ -180,6 +180,9 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-invoice[open]>summary .iv-invoice-chevron:before{transform:rotate(45deg);margin-right:0;margin-top:-3px}
 .iv-ledger .iv-invoice>summary:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @media(max-width:960px){.iv-ledger .iv-invoice>summary{padding-right:38px}.iv-invoice-chevron{top:16px;transform:none}}
+.iv-group .iv-math-table th,.iv-group .iv-math-table td{ text-align:center;vertical-align:middle }
+.iv-group .iv-math-table th:nth-child(2),.iv-group .iv-math-table td:nth-child(2){text-align:left}
+.iv-audit-tag.iv-fuel-under{color:#287347}
 </style>
 </head>
 <body>
@@ -1290,7 +1293,7 @@ function ivBuildAuditIndex(){
   }
  }
  for(const d of ivState.docs.values()){
-  const flags=[],add=(level,label,detail)=>flags.push({level,label,detail}),admin=ivInvoiceAdmin(d),groups=ivDocGroups(d),supply=d.rows.filter(ivIsSupply),fuel=fuelByDoc.get(d.doc)||{visits:[],unassigned:[]};
+  const flags=[],add=(level,label,detail,tone)=>flags.push({level,label,detail,tone}),admin=ivInvoiceAdmin(d),groups=ivDocGroups(d),supply=d.rows.filter(ivIsSupply),fuel=fuelByDoc.get(d.doc)||{visits:[],unassigned:[]};
   const math=d.rows.filter(r=>Number.isFinite(r.qty)&&Number.isFinite(r.price)&&Number.isFinite(r.amount)&&Math.abs(r.qty*r.price-r.amount)>IV_MONEY_TOL);
   const missingMath=d.rows.filter(r=>Number.isFinite(r.amount)&&(!Number.isFinite(r.qty)||!Number.isFinite(r.price)));
   const cross=d.rows.filter(r=>duplicateByRow.has(r.row)).map(r=>({r,docs:duplicateByRow.get(r.row).docs,repeatId:duplicateByRow.get(r.row).id}));
@@ -1298,7 +1301,7 @@ function ivBuildAuditIndex(){
   if(d.conflict)add('PRIORITY','총액 충돌','원본에 서로 다른 Invoice 총액이 기재되어 있습니다.');
   else if(d.total===null||d.lineUnknown)add('CHECK','금액 미확인','총액 또는 항목 금액이 없어서 검산할 수 없습니다.');
   else if(!admin.ok)add('PRIORITY','Admin Fee 차이','기대 차액 '+ivSignedMoney(admin.expected)+' USD 대비 '+ivSignedMoney(admin.variance)+' USD 차이');
-  if(math.length)add('PRIORITY','항목 금액 불일치 '+math.length+'행','QTY × Unit Price와 Amount USD의 차이가 0.02 USD를 초과합니다.');
+  if(math.length){const adverse=math.some(r=>r.amount-r.qty*r.price>IV_MONEY_TOL);add(adverse?'PRIORITY':'CHECK','항목 금액 불일치 '+math.length+'행','QTY × Unit Price와 Amount USD의 차이가 0.02 USD를 초과합니다.',adverse?'iv-danger':'iv-fuel-under');}
   if(d.rows.some(r=>r.duplicate))add('CHECK','동일 항목 반복 확인','같은 Invoice에서 국가·공항·서비스 기간·항목·Vendor·수량·단위·단가·금액이 같은 행이 반복됩니다. 정상적인 복수 서비스일 수 있으므로 실제 중복 청구 여부만 확인하세요.');
   if(cross.length)add('CHECK','복수 Invoice 반복 확인 '+cross.length+'행','같은 UAS TRIP의 다른 Invoice에서 국가·공항·서비스 기간·항목·Vendor·수량·단위·단가·금액이 같은 행이 있습니다. 반복 청구만으로 오청구를 확정하지 않습니다.');
   if(missingMath.length)add('CHECK','단가/QTY 미기재 '+missingMath.length+'행','일부 항목의 단가 또는 수량을 확인할 수 없어 금액 검산에서 제외했습니다.');
@@ -1376,7 +1379,7 @@ function ivAuditStatusTag(a){
  return a?'<span class="iv-label '+ivAuditTone(a.state)+'">'+esc(ivAuditStateLabel(a.state))+'</span>':'';
 }
 function ivAuditBadge(a){
- const tags=a.flags.slice(0,3).map(f=>'<div class="iv-audit-tag '+(f.level==='PRIORITY'?'iv-danger':'')+'">'+esc(f.label)+'</div>').join('');
+ const tags=a.flags.slice(0,3).map(f=>'<div class="iv-audit-tag '+(f.tone||(f.level==='PRIORITY'?'iv-danger':''))+'">'+esc(f.label)+'</div>').join('');
  return ivAuditStatusTag(a)+tags+(a.flags.length>3?'<div class="iv-small">외 '+(a.flags.length-3)+'건</div>':'')+(a.repeatIds?.length?'<div class="iv-repeat-labels">'+a.repeatIds.map(ivRepeatLabel).join('')+'</div>':'');
 }
 function ivInvoiceAuditDetail(d){
@@ -1384,8 +1387,8 @@ function ivInvoiceAuditDetail(d){
  // The audit status lives above the amount cards; only actionable exceptions need a detail panel.
  if(!a||!a.flags.length&&!a.math.length&&!a.cross.length)return '';
  let html='<div class="iv-audit-detail">';
- if(a.flags.length)html+=a.flags.map(f=>'<div class="iv-audit-detail-flag"><b class="'+(f.level==='PRIORITY'?'iv-danger':'')+'">'+esc(f.label)+'</b><div class="iv-small">'+esc(f.detail)+'</div></div>').join('');
- if(a.math.length)html+=ivTable(['Excel 행','Item','QTY','단가','계산액','청구액','차이 (USD)'],a.math.map(r=>'<tr>'+ivCell(r.row)+ivCell(r.description,'iv-desc')+ivCell(ivFmt(r.qty),'iv-amount')+ivCell(ivFmt(r.price,4),'iv-amount')+ivCell(ivUSD(r.qty*r.price),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(ivSignedMoney(r.amount-r.qty*r.price),'iv-amount iv-danger')+'</tr>').join(''));
+ if(a.flags.length)html+=a.flags.map(f=>'<div class="iv-audit-detail-flag"><b class="'+(f.tone||(f.level==='PRIORITY'?'iv-danger':''))+'">'+esc(f.label)+'</b><div class="iv-small">'+esc(f.detail)+'</div></div>').join('');
+ if(a.math.length)html+=ivTable(['Excel 행','Item','QTY','단가','계산액','청구액','차이 (USD)'],a.math.map(r=>'<tr>'+ivCell(r.row)+ivCell(r.description,'iv-desc')+ivCell(ivFmt(r.qty),'iv-amount')+ivCell(ivFmt(r.price,4),'iv-amount')+ivCell(ivUSD(r.qty*r.price),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(ivSignedMoney(r.amount-r.qty*r.price),'iv-amount '+(r.amount-r.qty*r.price<0?'iv-fuel-under':'iv-danger'))+'</tr>').join(''),'데이터 없음','iv-math-table');
  if(a.cross.length)html+=ivTable(['연결','Excel 행','Item','공항','국가','Amount USD','동일 청구 후보 Invoice'],a.cross.map(({r,docs,repeatId})=>'<tr><td>'+ivRepeatLabel(repeatId)+'</td>'+ivCell(r.row)+ivCell(r.description,'iv-desc')+ivCell(r.airport)+ivCell(r.country||'—')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(docs.join(' / '))+'</tr>').join(''));
  return html+'</div>';
 }
