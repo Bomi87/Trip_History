@@ -34,6 +34,27 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 @media(max-width:350px){.filters{grid-template-columns:minmax(0,1fr)}}
 .app-tabs{position:sticky;top:0;z-index:20;display:flex;gap:6px;padding:7px;background:#e5ebf2;border:1px solid var(--line);border-radius:10px;margin-bottom:16px;box-shadow:0 4px 10px rgba(24,52,78,.08)}.app-tabs button{flex:1;background:transparent;color:var(--muted);border:1px solid transparent;min-height:40px;font-size:14px}.app-tabs button[aria-selected="true"]{background:#fff;color:var(--navy);border-color:#b8c7d8;box-shadow:0 1px 4px rgba(20,40,60,.09)}.app-tabs button:focus-visible{outline:2px solid var(--blue)}@media(max-width:480px){.app-tabs button{font-size:12px;padding:8px 6px}}
 /* INVOICE REVIEW — isolated styles */
+/* Use the available desktop window for Invoice review without changing Trip History. */
+@media(min-width:961px){
+ main:has(#protectedApp:not([hidden]) #invoicePane:not([hidden])){max-width:1920px;padding-inline:16px}
+ body:has(#protectedApp:not([hidden]) #invoicePane:not([hidden])) header{padding-inline:max(16px,calc((100vw - 1888px)/2))}
+}
+/* Original Excel rows: fit all columns in the desktop area, allowing long text to wrap. */
+@media(min-width:1100px){
+ .iv-group .iv-line-table{width:100%;min-width:0;table-layout:fixed;font-size:11.5px}
+ .iv-group .iv-line-table th,.iv-group .iv-line-table td{padding:7px 5px;white-space:normal;overflow-wrap:anywhere;word-break:normal;vertical-align:middle}
+ .iv-group .iv-line-table th{font-size:11.5px}
+ .iv-group .iv-line-table td.iv-desc{min-width:0;max-width:none}
+ .iv-line-table th:nth-child(1),.iv-line-table th:nth-child(5),.iv-line-table th:nth-child(6),.iv-line-table th:nth-child(13){width:4%}
+ .iv-line-table th:nth-child(2){width:8%}
+ .iv-line-table th:nth-child(3){width:9%}
+ .iv-line-table th:nth-child(4),.iv-line-table th:nth-child(10),.iv-line-table th:nth-child(11){width:6%}
+ .iv-line-table th:nth-child(7){width:7%}
+ .iv-line-table th:nth-child(8),.iv-line-table th:nth-child(9){width:13%}
+ .iv-line-table th:nth-child(12){width:5%}
+ .iv-line-table th:nth-child(14),.iv-line-table th:nth-child(15){width:5.5%}
+}
+
 .iv-panel{margin-top:0}.iv-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.iv-title h2{font-size:17px}.iv-toggle{cursor:pointer;list-style:none}.iv-toggle::-webkit-details-marker{display:none}.iv-toggle:after{content:'⌄';margin-left:10px;color:var(--muted)}
 .iv-intro{margin:12px 0}.iv-upload{display:grid;grid-template-columns:minmax(200px,2fr) minmax(130px,1fr) minmax(130px,1fr);gap:12px;align-items:start}.iv-upload>div{min-width:0}.iv-upload input,.iv-upload select{display:block;width:100%;height:42px;min-height:42px;min-width:0;margin:0}.iv-upload input[type=file]{padding:7px}#ivRestoredFile{margin-top:3px}.iv-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .iv-controls>*{min-width:0}.iv-controls select,.iv-controls input{width:auto;max-width:100%;min-height:36px;font-size:13px}.iv-controls input[type=search]{flex:1;min-width:130px}.iv-controls button{min-height:36px;padding:7px 11px}
@@ -143,6 +164,9 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-repeat-label:focus-visible{outline:2px solid var(--repeat-ink);outline-offset:2px}
 .iv-ledger .iv-invoice.iv-repeat-flash>summary{animation:iv-repeat-pulse 1.6s ease-in-out infinite;box-shadow:inset 0 0 0 2px #eab308}
 @keyframes iv-repeat-pulse{0%,100%{background-color:#fff6ce}50%{background-color:#ffe16a}}
+/* The same yellow pulse follows the selected original rows for the entire drawer lifetime. */
+.iv-line-table tr.iv-cost-line-flash>td{background-color:#fff6ce;animation:iv-repeat-pulse 1.6s ease-in-out infinite;box-shadow:inset 0 1px #eab308,inset 0 -1px #eab308}
+@media(prefers-reduced-motion:reduce){.iv-line-table tr.iv-cost-line-flash>td{animation:none;background-color:#fff0a6}}
 @media(prefers-reduced-motion:reduce){.iv-ledger .iv-invoice.iv-repeat-flash>summary{animation:none;background:#fff0a6}}
 .iv-repeat-status{font-size:12px;color:#79501a;margin:5px 0;padding:6px 9px;border-radius:5px;background:#fff6ce}.iv-invoice-audit-status{margin:0 0 8px}.iv-invoice-audit-status+.iv-settle-kpis{margin-top:0}.iv-audit-detail{border:1px solid var(--line);background:#f5f8fb;border-radius:8px;padding:12px;margin:10px 0}.iv-audit-detail-flag{margin:8px 0}.iv-audit-kpi-priority b{color:#b91c1c}.iv-audit-kpi-check b{color:#9a5800}.iv-audit-kpi-clear b{color:#24643d}
 
@@ -505,7 +529,7 @@ const ivFmt=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractio
 const ivUSD=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 const ivAdd=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*IV_DAY).toISOString().slice(0,10);
 const ivYield=()=>new Promise(resolve=>setTimeout(resolve,0));
-const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips:[],matches:new Map(),fuelOwners:new Map(),loading:false,analyzed:false,queryStatus: 'idle',stats:null,range:null,opened:new Set(),groupByKey:new Map(),costDetails:new Map(),costSerial:0,fuelMatchedRows:new Set(),invoiceLegIndex:null,auditByDoc:new Map(),repeatGroups:new Map(),repeatHighlight:null,repeatTimer:null};
+const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips:[],matches:new Map(),fuelOwners:new Map(),loading:false,analyzed:false,queryStatus: 'idle',stats:null,range:null,opened:new Set(),groupByKey:new Map(),costDetails:new Map(),costSerial:0,fuelMatchedRows:new Set(),invoiceLegIndex:null,auditByDoc:new Map(),repeatGroups:new Map(),repeatHighlight:null,repeatTimer:null,costHighlight:new Set()};
 // Tab-scoped cache. Never persist a portal token, crew roster or other unrelated trip data.
 // Restore only after the signed portal session has been verified for the same email.
 const IV_CACHE_KEYS={book:'trip-history.invoice.book.v1',analysis:'trip-history.invoice.analysis.v1',prefs:'trip-history.invoice.prefs.v1'};
@@ -1831,10 +1855,24 @@ function ivCostDrawerMarkup(data){
  }).join('');
  return {title:label+' · 비용 상세',subtitle:t.tail+' · '+t.id+(leg?' · LEG '+leg.no+' · '+(leg.dep||'—')+' → '+(leg.arr||'—'):' · LEG 미확정'),html:summary+groups};
 }
+// Excel row + document identity, not the amount or description: equal charges can be different items.
+function ivCostItemKey(doc,row){return JSON.stringify([String(doc),String(row)]);}
+function ivApplyCostHighlight(){
+ let first=null;
+ for(const tr of document.querySelectorAll('#ivList tr[data-iv-line-doc][data-iv-line-row]')){
+  const hit=ivState.costHighlight.has(ivCostItemKey(tr.dataset.ivLineDoc,tr.dataset.ivLineRow));
+  tr.classList.toggle('iv-cost-line-flash',hit);if(hit&&!first)first=tr;
+ }
+ return first;
+}
+function ivClearCostHighlight(){
+ ivState.costHighlight.clear();ivApplyCostHighlight();
+}
 function ivCloseCostDrawer(){
  const drawer=byId('ivCostDrawer');
  if(drawer?.open&&typeof drawer.close==='function')drawer.close();
  const panel=byId('ivCostDrawerBody');if(panel)panel.innerHTML='';
+ ivClearCostHighlight();
 }
 function ivOpenCostDrawer(key){
  const data=ivState.costDetails.get(String(key)),drawer=byId('ivCostDrawer');
@@ -1842,8 +1880,15 @@ function ivOpenCostDrawer(key){
  const view=ivCostDrawerMarkup(data);
  byId('ivCostDrawerTitle').textContent=view.title;byId('ivCostDrawerSubtitle').textContent=view.subtitle;
  byId('ivCostDrawerBody').innerHTML=view.html;byId('ivCostDrawerBody').scrollTop=0;
+ ivState.costHighlight=new Set(data.items.map(x=>ivCostItemKey(x.r.doc,x.r.row)));
+ const first=ivApplyCostHighlight();
+ // Keep a visible selection in place; otherwise bring the first affected row into view.
+ if(first&&typeof window!=='undefined'&&typeof first.getBoundingClientRect==='function'){
+  const rect=first.getBoundingClientRect();
+  if(rect.top<0||rect.bottom>window.innerHeight)first.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ }
  if(!drawer.open)drawer.showModal();
- byId('ivCostDrawerClose').focus();
+ byId('ivCostDrawerClose').focus({preventScroll:true});
 }
 
 function ivLegCalendarDate(local,utc){
@@ -2007,7 +2052,7 @@ function ivBuildInvoiceDetail(body,d,summary){
   '<div class="iv-invoice-fuel"></div>'+
   '<h3>Invoice 항목별 상세</h3><div class="iv-invoice-lines"></div>';
  const fuelEl=body.querySelector('.iv-invoice-fuel');if(fuelEl)ivRenderInvoiceFuel(fuelEl,d,groups);
- ivRenderLinePage(body.querySelector('.iv-invoice-lines'),{rows:d.rows},'ALL',1,mismatch);
+ ivRenderLinePage(body.querySelector('.iv-invoice-lines'),{rows:d.rows},'ALL',1,mismatch,true);
 }
 
 function ivGroupCard(g){
@@ -2074,12 +2119,13 @@ function ivRenderDocuments(el,g){
  const detail=document.createElement('details');detail.className='iv-docs';detail.innerHTML='<summary>원본 항목별 내역 펼치기</summary><div class="iv-line-items"></div>';el.append(detail);
  let loaded=false;detail.addEventListener('toggle',()=>{if(detail.open&&!loaded){loaded=true;ivRenderLinePage(detail.lastElementChild,g,type,1);}});
 }
-function ivRenderLinePage(el,g,type,page,mismatchRows){
- const all=g.rows.filter(r=>type==='ALL'||r.type===type),pages=Math.max(1,Math.ceil(all.length/100)),slice=all.slice((page-1)*100,page*100),mismatch=mismatchRows||new Set(ivFindVisitMismatch(g).map(r=>r.row));
- const body=slice.map(r=>'<tr>'+ivCell(r.row)+ivCell(r.doc)+ivCell(r.uas||'미기재')+ivCell(r.rawTail||'미기재')+ivCell(r.inferredType?r.type+' (번호 기준)':r.type)+ivCell(ivInvoiceAirportLabel(r))+ivCell(r.country||'—')+ivCell(r.description+(r.duplicate?' [반복 확인]':'')+(mismatch.has(r.row)?' [공항/기간 확인]':''),'iv-desc')+ivCell(r.vendor||'—','iv-desc')+ivCell(r.start||r.rawStart||'—')+ivCell(r.end||r.rawEnd||'—')+ivCell(ivFmt(r.price,4),'iv-amount')+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(ivUSD(r.total),'iv-amount')+'</tr>').join('');
- el.innerHTML=ivTable(['Excel 행','Invoice Number','원본 TRIP Number','원본 등록번호','DOC ID','공항','국가','Item Description','Vendor','Start Date','End Date','Unit Price','QTY','Amount USD','Total Invoice USD'],body);
+function ivRenderLinePage(el,g,type,page,mismatchRows,showAll=false){
+ const all=g.rows.filter(r=>type==='ALL'||r.type===type),pageSize=showAll?Math.max(1,all.length):100,pages=Math.max(1,Math.ceil(all.length/pageSize)),slice=all.slice((page-1)*pageSize,page*pageSize),mismatch=mismatchRows||new Set(ivFindVisitMismatch(g).map(r=>r.row));
+ const body=slice.map(r=>'<tr data-iv-line-doc="'+esc(r.doc)+'" data-iv-line-row="'+esc(r.row)+'"'+(ivState.costHighlight.has(ivCostItemKey(r.doc,r.row))?' class="iv-cost-line-flash"':'')+'>'+ivCell(r.row)+ivCell(r.doc)+ivCell(r.uas||'미기재')+ivCell(r.rawTail||'미기재')+ivCell(r.inferredType?r.type+' (번호 기준)':r.type)+ivCell(ivInvoiceAirportLabel(r))+ivCell(r.country||'—')+ivCell(r.description+(r.duplicate?' [반복 확인]':'')+(mismatch.has(r.row)?' [공항/기간 확인]':''),'iv-desc')+ivCell(r.vendor||'—','iv-desc')+ivCell(r.start||r.rawStart||'—')+ivCell(r.end||r.rawEnd||'—')+ivCell(ivFmt(r.price,4),'iv-amount')+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(ivUSD(r.total),'iv-amount')+'</tr>').join('');
+ el.innerHTML=ivTable(['Excel 행','Invoice Number','원본 TRIP Number','원본 등록번호','DOC ID','공항','국가','Item Description','Vendor','Start Date','End Date','Unit Price','QTY','Amount USD','Total Invoice USD'],body,'데이터 없음','iv-line-table');
+ if(pages<=1)return;
  const nav=document.createElement('div');nav.className='iv-pager';const prev=document.createElement('button'),next=document.createElement('button'),text=document.createElement('span');text.className='small';text.textContent=all.length+'행 · '+page+' / '+pages;
- for(const [b,label,step] of [[prev,'이전',-1],[next,'다음',1]]){b.type='button';b.className='outline';b.textContent=label;b.addEventListener('click',()=>ivRenderLinePage(el,g,type,page+step,mismatchRows));}
+ for(const [b,label,step] of [[prev,'이전',-1],[next,'다음',1]]){b.type='button';b.className='outline';b.textContent=label;b.addEventListener('click',()=>ivRenderLinePage(el,g,type,page+step,mismatchRows,showAll));}
  prev.disabled=page<=1;next.disabled=page>=pages;nav.append(prev,text,next);el.append(nav);
 }
 function ivAttachHistory(card,t){
@@ -2107,7 +2153,7 @@ byId('ivList').addEventListener('click',e=>{
 });
 byId('ivCostDrawerClose').addEventListener('click',ivCloseCostDrawer);
 byId('ivCostDrawer').addEventListener('click',e=>{if(e.target===byId('ivCostDrawer')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)ivCloseCostDrawer();}});
-byId('ivCostDrawer').addEventListener('close',()=>{if(!byId('ivCostDrawer').open)byId('ivCostDrawerBody').innerHTML='';});
+byId('ivCostDrawer').addEventListener('close',()=>{if(!byId('ivCostDrawer').open){byId('ivCostDrawerBody').innerHTML='';ivClearCostHighlight();}});
 byId('ivFile').addEventListener('change',ivUpload);
 byId('ivSheet').addEventListener('change',ivSelectSheet);
 byId('ivRun').addEventListener('click',ivRun);
