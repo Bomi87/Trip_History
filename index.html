@@ -77,7 +77,16 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-ledger-head{padding:10px 13px;background:#eaf0f5;border:1px solid var(--line);border-radius:7px 7px 0 0;color:#42566a;font-weight:700;font-size:11px;position:sticky;top:65px;z-index:10}
 .iv-ledger-head>div:nth-child(n+3):nth-child(-n+6){text-align:right}
 .iv-ledger .iv-invoice{border-radius:0;margin:0;border-top:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
-.iv-ledger .iv-invoice:last-child{border-radius:0 0 7px 7px}.iv-ledger .iv-invoice>summary{padding:11px 13px;min-height:64px;font-size:12px}
+.iv-ledger .iv-invoice:last-child{border-radius:0 0 7px 7px}
+.iv-ledger-block{border:2px solid #aebdcd;border-radius:9px;margin:9px 0 15px;background:#fff;overflow:hidden;min-width:0}
+.iv-ledger-block-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid #c8d4e0;background:#eef3f8;color:var(--navy);font-size:12px}
+.iv-ledger-block-title{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-width:0;font-weight:750;overflow-wrap:anywhere}
+.iv-ledger-block-title .iv-type-tag{font-size:11px}
+.iv-ledger-block-date,.iv-ledger-block-count{color:var(--muted);font-size:11px;font-weight:550}
+.iv-ledger-block-total{color:var(--navy);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.iv-ledger .iv-ledger-block .iv-invoice{border-left:0;border-right:0;border-radius:0;margin:0}
+.iv-ledger .iv-ledger-block .iv-invoice:last-child{border-bottom:0}
+@media(max-width:900px){.iv-ledger-block{margin:10px 0 14px}.iv-ledger-block-head{padding:8px 10px}.iv-ledger .iv-ledger-block .iv-invoice{border-top:0;border-left:0;border-right:0;margin:0;border-radius:0}.iv-ledger-block-total{font-size:11px}}.iv-ledger .iv-invoice>summary{padding:11px 13px;min-height:64px;font-size:12px}
 .iv-ledger .iv-invoice>summary:hover{background:#f5f8fb}.iv-ledger .iv-invoice[open]>summary{background:#eaf2fa}
 .iv-ledger .iv-invoice>summary>div{min-width:0}.iv-ledger .iv-invoice>summary .iv-group-route{padding:0;grid-row:auto;grid-column:auto;font-size:12px}
 .iv-ledger .iv-invoice>summary .iv-amount{grid-column:auto;grid-row:auto;font-size:13px}.iv-ledger .iv-invoice .iv-small{font-size:10px}
@@ -148,13 +157,13 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <div id="invoicePane" role="tabpanel" aria-labelledby="tabInvoice" hidden>
 <section class="panel iv-panel" id="ivPanel">
 <div id="ivMain">
-<p class="hint iv-intro">UAS Invoice Summary (.xlsx)를 업로드하면 실제 운항 기록을 자동 조회하고 Invoice Number별로 묶어 정산 내역을 표시합니다. 별도 조회 버튼을 누를 필요가 없습니다. Excel 파일은 브라우저에서만 처리되며 서버에는 조회 기간과 포털 인증 정보만 전달됩니다.</p>
+<p class="hint iv-intro">UAS Invoice Summary (.xlsx)를 업로드하면 실제 운항 기록을 자동 조회하고 Invoice Number별로 묶어 정산 내역을 표시합니다. 별도 조회 버튼을 누를 필요가 없습니다. Excel 파일은 브라우저에서만 처리되며 같은 탭에서 새로고침 시 복원됩니다.</p>
 <div class="iv-upload">
-<div><label for="ivFile">Invoice Excel 파일</label><input id="ivFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+<div><label for="ivFile">Invoice Excel 파일</label><input id="ivFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div id="ivRestoredFile" class="iv-small" hidden></div></div>
 <div><label for="ivSheet">워크시트</label><select id="ivSheet" disabled><option value="">파일 선택</option></select></div>
 <div><label for="ivUnit">Invoice 연료 QTY 기본 단위</label><select id="ivUnit"><option value="">단위 확인 후 선택</option><option value="USG" selected>USG (US gallon)</option><option value="L">L (litre)</option><option value="LBS">lbs (pound)</option></select></div>
 </div>
-<div class="iv-controls"><button id="ivRun" type="button" class="outline" disabled>다시 매칭</button><button id="ivClear" type="button" class="outline">초기화</button><span id="ivMessage" class="hint" role="status" aria-live="polite"></span></div>
+<div class="iv-controls"><button id="ivRun" type="button" class="outline" disabled>다시 매칭</button><button id="ivClear" type="button" class="outline">초기화</button><span id="ivMessage" class="hint" role="status" aria-live="polite"></span><span id="ivCacheStatus" class="hint" role="status" hidden></span></div>
 <div id="ivData" hidden>
 <div id="ivKpis" class="iv-kpis"></div>
 <div id="ivNotices" class="hint"></div>
@@ -162,7 +171,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 <div class="iv-controls">
 <select id="ivView" aria-label="분류 기준"><option value="INVOICE" selected>Invoice별 (정산)</option><option value="TRIP">UAS TRIP별</option></select>
 <select id="ivReviewFilter" aria-label="정산 검토 상태"><option value="ALL">전체 정산 상태</option><option value="PRIORITY">검토 우선</option><option value="CHECK">확인 필요</option><option value="CLEAR">특이사항 없음</option><option value="PENDING">운항 조회 전</option></select>
-<select id="ivSort" aria-label="정렬 기준"><option value="TRIP">TRIP 날짜 최신순</option><option value="TRIP_ASC">TRIP 날짜 오래된순</option><option value="REVIEW">검토 우선 정렬</option><option value="DATE">Invoice 청구일 최신순</option><option value="AMOUNT">청구 금액 큰 순</option></select>
+<select id="ivSort" aria-label="정렬 기준"><option value="TRIP">TRIP 날짜 최신순</option><option value="TRIP_ASC">TRIP 날짜 오래된순</option><option value="TYPE">비용 유형별</option><option value="REVIEW">검토 우선 정렬</option><option value="DATE">Invoice 청구일 최신순</option><option value="AMOUNT">청구 금액 큰 순</option></select>
 <select id="ivStatus" aria-label="매칭 상태"><option value="ALL">전체 매칭 상태</option><option value="MATCHED">자동/수동 매칭</option><option value="REVIEW">확인 필요</option><option value="UNMATCHED">미매칭</option></select>
 <select id="ivTail" aria-label="항공기"><option value="ALL">전체 항공기</option></select>
 <select id="ivType" aria-label="비용 유형"><option value="ALL">전체 비용 유형</option></select>
@@ -216,6 +225,7 @@ function showAppTab(tab,restore=true){
  byId('historyPane').hidden=tab!=='history';byId('invoicePane').hidden=tab!=='invoice';
  for(const [key,id] of [['history','tabHistory'],['invoice','tabInvoice']]){const b=byId(id);b.setAttribute('aria-selected',String(tab===key));b.tabIndex=tab===key?0:-1;}
  if(restore)requestAnimationFrame(()=>{if(activeAppTab===tab)window.scrollTo(0,tabScroll[tab]||0);});
+ ivCacheSavePrefs();
 }
 byId('tabHistory').addEventListener('click',()=>showAppTab('history'));
 byId('tabInvoice').addEventListener('click',()=>showAppTab('invoice'));
@@ -247,7 +257,7 @@ function setAuthScreen(message,error=false){
   byId('authLabel').textContent='포털 세션 확인 필요';byId('authMessage').textContent=message;byId('authMessage').classList.toggle('error',error);
   // Remove private query material when authorization is lost.
   lastQuery=null;lastResult=null;byId('results').replaceChildren();byId('status').textContent='';setBusy(false);
-  ivReset();showAppTab('history',false);tabScroll.history=0;tabScroll.invoice=0;
+  ivReset();ivCache.owner='';ivCache.started=false;showAppTab('history',false);tabScroll.history=0;tabScroll.invoice=0;
 }
 // This hook is invoked by the updated existing common-auth.js after the server
 // verifies the signed session for the fixed trip-history permission.
@@ -259,7 +269,8 @@ window.startProtectedApp = function(detail){
   if(!portalToken){setAuthScreen('서명 세션이 없습니다. common-auth.js 최신 버전 적용 후 다시 로그인해주세요.',true);return;}
   isAuthorized=true;byId('authPanel').hidden=true;byId('protectedApp').hidden=false;
   byId('authLabel').textContent=detail.user?.email||'포털 인증 완료';
-  // Do not query RAW until the user presses Search. Each API action revalidates permission.
+  // Restore invoice data only after verified access; no RAW query on a completed cached review.
+  ivCacheStart(detail.user?.email);
 };
 function handleApiError(err){
   if(['LOGIN_REQUIRED','ACCESS_DENIED'].includes(err.code)){if(err.code==='LOGIN_REQUIRED')portalToken='';setAuthScreen(err.message,true);}
@@ -405,7 +416,7 @@ byId('portalHome').hidden=!/^https:\/\//.test(PORTAL_HOME_URL);
 byId('portalHome').addEventListener('click',()=>{if(/^https:\/\//.test(PORTAL_HOME_URL))location.assign(PORTAL_HOME_URL);});
 
 /* INVOICE REVIEW — local XLSX parser and comparison module.
-   No network dependency, no invoice uploads, no persistent storage. */
+   No invoice upload to server. Tab-scoped session cache restores after verified authentication. */
 const IV_DAY=86400000, IV_LIMIT=100000, IV_LBS_PER_USG=6.7;
 const IV_ALIASES={
  docDate:['document date','invoice date'],doc:['document number','invoice number','document no','invoice no'],
@@ -461,6 +472,162 @@ const ivUSD=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigit
 const ivAdd=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*IV_DAY).toISOString().slice(0,10);
 const ivYield=()=>new Promise(resolve=>setTimeout(resolve,0));
 const ivState={generation:0,workbook:null,rows:[],groups:[],docs:new Map(),trips:[],matches:new Map(),fuelOwners:new Map(),loading:false,analyzed:false,queryStatus: 'idle',stats:null,range:null,opened:new Set(),groupByKey:new Map(),costDetails:new Map(),costSerial:0,fuelMatchedRows:new Set(),auditByDoc:new Map(),repeatGroups:new Map(),repeatHighlight:null,repeatTimer:null};
+// Tab-scoped cache. Never persist a portal token, crew roster or other unrelated trip data.
+// Restore only after the signed portal session has been verified for the same email.
+const IV_CACHE_KEYS={book:'trip-history.invoice.book.v1',analysis:'trip-history.invoice.analysis.v1',prefs:'trip-history.invoice.prefs.v1'};
+const ivCache={owner:'',id:'',name:'',stored:false,restoring:false,started:false};
+const IV_CACHE_FIELDS=['ivView','ivStatus','ivTail','ivType','ivUnit','ivTolerance','ivReviewFilter','ivSort','ivSearch'];
+function ivCacheRead(key){
+ try{const raw=sessionStorage.getItem(IV_CACHE_KEYS[key]);return raw?JSON.parse(raw):null;}catch(_){return null;}
+}
+function ivCacheWrite(key,value){
+ try{sessionStorage.setItem(IV_CACHE_KEYS[key],JSON.stringify(value));return true;}catch(_){return false;}
+}
+function ivCacheRemove(key){try{sessionStorage.removeItem(IV_CACHE_KEYS[key]);}catch(_){}}
+function ivCacheNotice(message=''){
+ const el=byId('ivCacheStatus');el.textContent=message;el.hidden=!message;
+}
+function ivCacheClear(){
+ for(const key of Object.keys(IV_CACHE_KEYS))ivCacheRemove(key);
+ Object.assign(ivCache,{id:'',name:'',stored:false,restoring:false});
+ ivCacheNotice();const el=byId('ivRestoredFile');el.hidden=true;el.textContent='';
+}
+function ivCacheBase64(bytes){
+ let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);
+}
+function ivCacheBytes(base64){
+ const binary=atob(base64),out=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);return out;
+}
+async function ivCacheEncode(value){
+ const json=JSON.stringify(value);
+ if(typeof CompressionStream!=='function')return {encoding:'json',data:json};
+ const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+ return {encoding:'gzip',data:ivCacheBase64(new Uint8Array(await new Response(stream).arrayBuffer()))};
+}
+async function ivCacheDecode(record){
+ if(record.encoding==='json')return JSON.parse(record.data);
+ if(record.encoding!=='gzip')throw Error('복원 형식 오류');
+ const stream=new Blob([ivCacheBytes(record.data)]).stream().pipeThrough(new DecompressionStream('gzip'));
+ return JSON.parse(await new Response(stream).text());
+}
+async function ivCacheStoreBook(file,generation){
+ if(!ivCache.owner||!isAuthorized)return;
+ const owner=ivCache.owner,id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(generation!==ivState.generation||!isAuthorized||ivCache.owner!==owner)return;
+  Object.assign(ivCache,{id,name:file.name,stored:false});
+  ivCache.stored=ivCacheWrite('book',{owner,id,name:file.name,bytes:ivCacheBase64(bytes)});
+  if(!ivCache.stored){ivCacheClear();ivCacheNotice('브라우저 저장 공간 부족 또는 차단 · 새로고침 후 재업로드 필요');}
+ }catch(_){
+  if(generation===ivState.generation){ivCacheClear();ivCacheNotice('파일 임시 저장 실패 · 새로고침 후 재업로드 필요');}
+ }
+}
+function ivCacheSavePrefs(){
+ if(!isAuthorized||!ivCache.owner||!ivCache.id||!ivCache.stored||ivCache.restoring)return;
+ const fields=Object.fromEntries(IV_CACHE_FIELDS.map(key=>[key,byId(key).value]));
+ const manual=ivState.groups.filter(g=>g.manual||g.matchReason==='매칭 해제됨').map(g=>[g.key,g.assignment?.id||'']);
+ const ok=ivCacheWrite('prefs',{owner:ivCache.owner,id:ivCache.id,sheet:Number(byId('ivSheet').value)||0,fields,manual,
+  opened:[...ivState.opened],tab:typeof activeAppTab==='string'?activeAppTab:'invoice',queryStatus:ivState.queryStatus,analyzed:ivState.analyzed});
+ if(!ok)ivCacheNotice('검토 상태 임시 저장 실패 · 브라우저 저장 공간 확인');
+}
+function ivCacheTrip(t){
+ // Include every property used by the invoice matching and fuel calculations, not full history records.
+ const keys=['id','tail','route','start','end','actualMin','actualMax','min','max'];
+ const legKeys=['no','actual','dep','arr','depIata','arrIata','depLocal','arrLocal','outUTC','inUTC','fuelGroundFrom'];
+ const pick=(obj,props)=>Object.fromEntries(props.filter(key=>obj?.[key]!==undefined).map(key=>[key,obj[key]]));
+ return {...pick(t,keys),legs:(t.legs||[]).map(l=>({...pick(l,legKeys),fuelUplift:pick(l.fuelUplift,['lbs','usg','reason'])})),
+  stays:(t.stays||[]).map(s=>pick(s,['valid','airport','iata','arrival','departure']))};
+}
+async function ivCacheStoreAnalysis(generation){
+ if(!ivCache.stored||!ivCache.owner||!ivCache.id||!isAuthorized)return;
+ const owner=ivCache.owner,id=ivCache.id,sheet=Number(byId('ivSheet').value)||0;
+ try{
+  const encoded=await ivCacheEncode({range:ivState.range,trips:ivState.trips.map(ivCacheTrip)});
+  if(generation!==ivState.generation||!isAuthorized||ivCache.owner!==owner||ivCache.id!==id)return;
+  if(!ivCacheWrite('analysis',{owner,id,sheet,...encoded})){
+   ivCacheRemove('analysis');ivCacheNotice('엑셀은 저장됨 · 운항 기록 저장 공간 부족 (복원 시 다시 매칭 필요)');
+  }else ivCacheNotice();
+ }catch(_){
+  if(generation===ivState.generation){ivCacheRemove('analysis');ivCacheNotice('엑셀은 저장됨 · 운항 기록 임시 저장 실패');}
+ }
+}
+function ivCacheValid(record){return !!record&&record.owner===ivCache.owner&&record.id===ivCache.id;}
+function ivCacheApplyFields(pref){
+ const fields=pref?.fields||{};
+ const selectIds=['ivView','ivStatus','ivTail','ivType','ivUnit','ivReviewFilter','ivSort'];
+ // View must be selected before rebuilding the mode-specific type options.
+ if(['INVOICE','TRIP'].includes(fields.ivView))byId('ivView').value=fields.ivView;
+ ivFilters();
+ for(const key of selectIds){const el=byId(key),value=fields[key];if(typeof value==='string'&&[...el.options].some(o=>o.value===value))el.value=value;}
+ if(typeof fields.ivSearch==='string')byId('ivSearch').value=fields.ivSearch;
+ if(typeof fields.ivTolerance==='string'&&fields.ivTolerance!==''&&Number.isFinite(Number(fields.ivTolerance))&&Number(fields.ivTolerance)>=0)byId('ivTolerance').value=fields.ivTolerance;
+}
+async function ivRestoreCache(){
+ const record=ivCacheRead('book');
+ if(!record)return;
+ if(record.owner!==ivCache.owner||typeof record.id!=='string'||typeof record.name!=='string'||typeof record.bytes!=='string'){ivCacheClear();return;}
+ Object.assign(ivCache,{id:record.id,name:record.name,stored:true,restoring:true});
+ const saved=ivCacheRead('prefs'),pref=ivCacheValid(saved)?saved:null,analysis=ivCacheRead('analysis');
+ const generation=++ivState.generation;
+ ivClearResults();ivSetLoading(true);ivMessage('이전 Invoice 복원 중…');
+ let resume=false;
+ try{
+  const file=new File([ivCacheBytes(record.bytes)],record.name),book=await ivOpenWorkbook(file);
+  if(generation!==ivState.generation||!isAuthorized)return;
+  ivState.workbook=book;
+  byId('ivSheet').replaceChildren(...book.paths.map((s,i)=>new Option(s.name,String(i))));
+  const sheet=Number.isInteger(pref?.sheet)&&book.paths[pref.sheet]?pref.sheet:0;
+  byId('ivSheet').value=String(sheet);
+  const rows=await ivReadSheet(book,sheet),result=await ivParseRows(rows,book);
+  if(generation!==ivState.generation||!isAuthorized)return;
+  Object.assign(ivState,result);ivState.groupByKey=new Map(ivState.groups.map(g=>[g.key,g]));
+  ivCacheApplyFields(pref);
+  let restored=false;
+  if(ivCacheValid(analysis)&&analysis.sheet===sheet){
+   try{
+    const data=await ivCacheDecode(analysis);
+    if(generation!==ivState.generation||!isAuthorized)return;
+    if(!Array.isArray(data.trips)||JSON.stringify(data.range)!==JSON.stringify(result.range))throw Error('복원 범위 불일치');
+    ivState.trips=data.trips;const index=ivTripIndex(ivState.trips);
+    for(let i=0;i<ivState.groups.length;i++){
+     ivGroupMatch(ivState.groups[i],index);
+     if(i&&i%200===0){await ivYield();if(generation!==ivState.generation||!isAuthorized)return;}
+    }
+    for(const [key,id] of Array.isArray(pref?.manual)?pref.manual:[]){
+     const g=ivState.groupByKey.get(key);
+     if(g&&(id===''||g.manualOptions.some(t=>t.id===id)))ivApplyAssignment(g,id);
+    }
+    ivState.analyzed=true;ivState.queryStatus='done';ivRebuildLinks();restored=true;
+   }catch(_){if(generation!==ivState.generation||!isAuthorized)return;ivCacheRemove('analysis');ivState.trips=[];ivState.analyzed=false;for(const g of ivState.groups)ivGroupMatch(g,new Map());ivRebuildLinks();}
+  }
+  if(generation!==ivState.generation||!isAuthorized)return;
+  if(Array.isArray(pref?.opened))ivState.opened=new Set(pref.opened.filter(x=>typeof x==='string'));
+  const restoredFile=byId('ivRestoredFile');restoredFile.textContent='복원된 파일: '+record.name;restoredFile.hidden=false;
+  if(typeof showAppTab==='function')showAppTab(pref?.tab==='history'?'history':'invoice',false);
+  if(!restored)ivState.queryStatus=result.range?(pref?.queryStatus==='failed'?'failed':'idle'):'no_dates';
+  ivSetLoading(false);ivRender();ivRefreshHistory();
+  if(restored)ivMessage('이전 Invoice 및 매칭 결과 복원 완료');
+  else{ivMessage('Invoice 파일 복원 완료'+(result.range?' · 운항 기록 다시 매칭 필요':' · 서비스 기간 확인 필요'));resume=!!result.range&&pref?.queryStatus!=='failed';}
+ }catch(err){
+  if(generation!==ivState.generation||!isAuthorized)return;
+  ivReset();ivMessage('이전 Invoice를 복원할 수 없습니다. 파일을 다시 업로드해주세요.',true);
+ }finally{
+  if(generation===ivState.generation){ivCache.restoring=false;ivSetLoading(false);ivCacheSavePrefs();}
+ }
+ if(resume&&generation===ivState.generation&&isAuthorized)await ivRun();
+}
+function ivCacheStart(email){
+ if(!isAuthorized)return;
+ const owner=String(email||'').trim().toLowerCase();
+ if(ivCache.started&&ivCache.owner===owner)return;
+ if(ivCache.started&&ivCache.owner!==owner){ivReset();if(typeof showAppTab==='function')showAppTab('history',false);}
+ ivCache.owner=owner;ivCache.started=true;
+ if(!owner){ivCacheClear();return;}
+ return ivRestoreCache();
+}
+
 function ivMessage(s,error=false){byId('ivMessage').textContent=s;byId('ivMessage').classList.toggle('error',error);}
 function ivSetLoading(v){ivState.loading=v;byId('ivRun').disabled=v||!ivState.range;byId('ivFile').disabled=v;byId('ivSheet').disabled=v||!ivState.workbook;}
 function ivClearResults(){
@@ -469,7 +636,7 @@ function ivClearResults(){
  byId('ivData').hidden=true;byId('ivList').replaceChildren();byId('ivCategoryTabs').replaceChildren();byId('ivFilteredTotal').textContent='';byId('ivListCount').textContent='';byId('ivKpis').replaceChildren();byId('ivNotices').textContent='';ivRefreshHistory();
 }
 function ivReset(){
- ++ivState.generation;ivState.workbook=null;ivClearResults();
+ ++ivState.generation;ivState.workbook=null;ivCacheClear();ivClearResults();
  byId('ivFile').value='';byId('ivSheet').replaceChildren(new Option('파일 선택',''));byId('ivUnit').value='USG';byId('ivView').value='INVOICE';byId('ivStatus').value='ALL';byId('ivType').value='ALL';byId('ivReviewFilter').value='ALL';byId('ivSort').value='TRIP';byId('ivSearch').value='';byId('ivTolerance').value='5';
  ivSetLoading(false);ivMessage('');
 }
@@ -686,13 +853,13 @@ async function ivParseRows(raw,book){
 }
 async function ivSelectSheet(){
  const book=ivState.workbook;if(!book||!isAuthorized)return;
- const generation=++ivState.generation;let autoMatch=false;ivClearResults();ivSetLoading(true);ivMessage('Excel 헤더 및 데이터 분석 중…');
+ const generation=++ivState.generation;let autoMatch=false;ivClearResults();ivCacheRemove('analysis');ivCacheSavePrefs();ivSetLoading(true);ivMessage('Excel 헤더 및 데이터 분석 중…');
  try{
   const raw=await ivReadSheet(book,Number(byId('ivSheet').value));
   const result=await ivParseRows(raw,book);
   if(generation!==ivState.generation||!isAuthorized)return;
   Object.assign(ivState,result);ivState.groupByKey=new Map(ivState.groups.map(g=>[g.key,g]));byId('ivStatus').value='ALL';byId('ivTail').value='ALL';byId('ivType').value='ALL';byId('ivReviewFilter').value='ALL';byId('ivSort').value='TRIP';byId('ivSearch').value='';ivFilters();
-  autoMatch=!!result.range;
+  autoMatch=!!result.range;ivCacheSavePrefs();
   if(!autoMatch){ivState.queryStatus='no_dates';ivRender();ivMessage('유효한 서비스 기간이 없어 자동 조회할 수 없습니다. 날짜를 확인하세요.',true);}
  }catch(err){if(generation===ivState.generation)ivMessage(err.message||String(err),true);}
  finally{if(generation===ivState.generation)ivSetLoading(false);}
@@ -701,11 +868,12 @@ async function ivSelectSheet(){
 }
 async function ivUpload(){
  if(!isAuthorized)return;const file=byId('ivFile').files[0];if(!file)return;
- const generation=++ivState.generation;ivState.workbook=null;ivClearResults();byId('ivView').value='INVOICE';byId('ivSheet').replaceChildren(new Option('읽는 중…',''));ivSetLoading(true);ivMessage('Excel 파일 읽는 중…');
+ const generation=++ivState.generation;ivState.workbook=null;ivCacheClear();ivClearResults();byId('ivView').value='INVOICE';byId('ivSheet').replaceChildren(new Option('읽는 중…',''));ivSetLoading(true);ivMessage('Excel 파일 읽는 중…');
  try{
   const book=await ivOpenWorkbook(file);
   if(generation!==ivState.generation||!isAuthorized)return;
-  ivState.workbook=book;byId('ivSheet').replaceChildren(...book.paths.map((s,i)=>new Option(s.name,String(i))));ivSetLoading(false);await ivSelectSheet();
+  ivState.workbook=book;byId('ivSheet').replaceChildren(...book.paths.map((s,i)=>new Option(s.name,String(i))));
+  await ivCacheStoreBook(file,generation);if(generation!==ivState.generation||!isAuthorized)return;ivSetLoading(false);await ivSelectSheet();
  }catch(err){if(generation===ivState.generation){ivSetLoading(false);ivMessage(err.message||String(err),true);}}
 }
 // Match service dates against verified airport visits in both local time and UTC.
@@ -873,11 +1041,14 @@ function ivDateRanges(dates,basis){
  for(const [a,b] of ranges){const last=merged.at(-1);if(last&&a<=last[1]){if(b>last[1])last[1]=b;}else merged.push([a,b]);}
  return merged.map(([a,b])=>a===b?a:a+' ~ '+b).join(' / ')||'—';
 }
-function ivAssign(g,id){
- if(!ivState.analyzed||ivState.loading)return;
+function ivApplyAssignment(g,id){
  const t=g.manualOptions.find(t=>t.id===id);
  g.assignment=t||null;g.manual=!!t;g.shiftedMatch=false;g.periodMatch=false;g.visitChecks=null;g.status=t?'MATCHED':g.candidates.length?'REVIEW':'UNMATCHED';
- g.matchReason=t?'사용자 수동 매칭':'매칭 해제됨';ivRebuildLinks();ivRender();ivRefreshHistory();
+ g.matchReason=t?'사용자 수동 매칭':'매칭 해제됨';
+}
+function ivAssign(g,id){
+ if(!ivState.analyzed||ivState.loading)return;
+ ivApplyAssignment(g,id);ivRebuildLinks();ivRender();ivRefreshHistory();ivCacheSavePrefs();
 }
 function ivFuelUnit(s){
  const k=ivKey(s);if(['USG','USGAL','USGALLON','USGALLONS','GALLONUS','GALUS'].includes(k))return'USG';
@@ -932,7 +1103,7 @@ async function ivRun(){
   if(!Array.isArray(reply.data?.trips))throw Error('Invoice 전용 GAS 응답 형식이 올바르지 않습니다. 백엔드를 먼저 업데이트하세요.');
   ivState.trips=reply.data.trips;const index=ivTripIndex(ivState.trips);
   for(let i=0;i<ivState.groups.length;i++){ivGroupMatch(ivState.groups[i],index);if(i&&i%200===0){await ivYield();if(generation!==ivState.generation||!isAuthorized)return;}}
-  ivState.analyzed=true;ivState.queryStatus='done';ivRebuildLinks();ivSetLoading(false);ivRender();ivRefreshHistory();ivMessage('매칭 완료 · 조회 '+ivState.trips.length+' 실제 TRIP / '+ivState.groups.length+' UAS TRIP');
+  ivState.analyzed=true;ivState.queryStatus='done';ivRebuildLinks();await ivCacheStoreAnalysis(generation);if(generation!==ivState.generation||!isAuthorized)return;ivSetLoading(false);ivRender();ivRefreshHistory();ivMessage('매칭 완료 · 조회 '+ivState.trips.length+' 실제 TRIP / '+ivState.groups.length+' UAS TRIP');
  }catch(err){
   if(generation!==ivState.generation)return;
   if(['LOGIN_REQUIRED','ACCESS_DENIED'].includes(err.code)){handleApiError(err);return;}
@@ -1181,15 +1352,17 @@ function ivRender(){
  byId('ivList').classList.toggle('iv-ledger',invoiceMode);byId('ivLedgerHead').hidden=!invoiceMode;byId('ivReviewFilter').hidden=!invoiceMode;byId('ivSort').hidden=!invoiceMode;
  byId('ivLedgerNote').textContent=invoiceMode?'검토 기준: UAS Admin Fee 15 USD/Invoice, Credit Note는 0 또는 −15 USD 차액 패턴으로 구분. 총액 검산 차이 = Invoice 총액 − (항목 합계 + 기대 관리비). 금액·운항·급유 검산 결과이며 계약 단가 및 원본 증빙은 별도 확인이 필요합니다. TRIP 정렬은 실제 TRIP의 출발일 기준 (미매칭은 UAS 서비스 시작일). 동일 색상의 반복 후보 라벨을 클릭하면 연결된 Invoice를 10초간 강조합니다. Invoice를 클릭하면 상세가 열립니다.':'';
  let items=invoiceMode?ivFilteredDocs():ivFilteredGroups();
+ const sort=byId('ivSort').value||'TRIP';
  if(invoiceMode){
-  const filter=byId('ivReviewFilter').value||'ALL',sort=byId('ivSort').value||'TRIP';
+  const filter=byId('ivReviewFilter').value||'ALL';
   if(filter!=='ALL')items=items.filter(x=>ivState.auditByDoc.get(x.d.doc)?.state===filter);
   ivSortInvoiceItems(items,sort);
  }
  const frag=document.createDocumentFragment();
- // Show every matching Invoice/TRIP summary on one scrollable page.
- // Existing cards still construct their detailed tables only when opened.
- for(const item of items)frag.append(invoiceMode?ivInvoiceCard(item.d,item.summary):ivGroupCard(item));
+ // Every matching summary remains on one page. Type and TRIP sorts have visible group borders.
+ if(invoiceMode&&['TRIP','TRIP_ASC','TYPE'].includes(sort)){
+  for(const block of ivInvoiceBlocks(items,sort))frag.append(ivInvoiceBlockNode(block,sort));
+ }else for(const item of items)frag.append(invoiceMode?ivInvoiceCard(item.d,item.summary):ivGroupCard(item));
  byId('ivList').replaceChildren(frag);ivRefreshRepeatHighlight();
  byId('ivListCount').textContent='총 '+items.length.toLocaleString('ko-KR')+(invoiceMode?' Invoice':' UAS TRIP');
  const subtotal=byId('ivFilteredTotal');subtotal.hidden=!invoiceMode;
@@ -1198,6 +1371,7 @@ function ivRender(){
   subtotal.textContent='표시 합계 USD '+ivUSD(sum)+(known.length<items.length?' + 미확정':'');
  }else subtotal.textContent='';
  if(!items.length)byId('ivList').innerHTML='<p class="empty">조건에 해당하는 '+(invoiceMode?'Invoice':'UAS TRIP')+'이 없습니다.</p>';
+ ivCacheSavePrefs();
 }
 // Settlement view: Document Number is the display/aggregation key. UAS groups remain the matching key.
 function ivDocGroups(d){return [...d.groups].map(k=>ivState.groupByKey.get(k)).filter(Boolean);}
@@ -1232,11 +1406,37 @@ function ivDocTripOrder(summary){
 function ivSortInvoiceItems(items,sort){
  if(sort==='REVIEW')items.sort((a,b)=>ivAuditPriority[ivState.auditByDoc.get(a.d.doc).state]-ivAuditPriority[ivState.auditByDoc.get(b.d.doc).state]);
  else if(sort==='AMOUNT')items.sort((a,b)=>Math.abs(b.d.total??0)-Math.abs(a.d.total??0));
- else if(sort==='TRIP'||sort==='TRIP_ASC'){
+ else if(sort==='TRIP'||sort==='TRIP_ASC'||sort==='TYPE'){
   const order=new Map(items.map(x=>[x.d.doc,ivDocTripOrder(x.summary)])),dir=sort==='TRIP_ASC'?1:-1;
-  items.sort((a,b)=>{const x=order.get(a.d.doc),y=order.get(b.d.doc);return (!x.date)-(!y.date)||dir*x.date.localeCompare(y.date)||x.key.localeCompare(y.key);});
+  const category=sort==='TYPE'?new Map(items.map(x=>[x.d.doc,IV_CATEGORY_ORDER.indexOf(ivDocCategory(x.d))])):null;
+  items.sort((a,b)=>{
+   if(sort==='TYPE'){const diff=category.get(a.d.doc)-category.get(b.d.doc);if(diff)return diff;}
+   const x=order.get(a.d.doc),y=order.get(b.d.doc);return (!x.date)-(!y.date)||dir*x.date.localeCompare(y.date)||x.key.localeCompare(y.key);
+  });
  }
  return items;
+}
+function ivInvoiceBlocks(items,sort){
+ const blocks=new Map();
+ for(const item of items){
+  const order=ivDocTripOrder(item.summary),key=sort==='TYPE'?ivDocCategory(item.d):order.key;
+  if(!blocks.has(key))blocks.set(key,{key,order,items:[]});
+  blocks.get(key).items.push(item);
+ }
+ return [...blocks.values()];
+}
+function ivInvoiceBlockNode(block,sort){
+ const section=document.createElement('section');section.className='iv-ledger-block';section.dataset.ivBlock=block.key;
+ const first=block.items[0],order=block.order,items=block.items,known=items.filter(x=>Number.isFinite(x.d.total)),sum=known.reduce((n,x)=>n+x.d.total,0);
+ const g=first.summary.groups.find(g=>g.assignment?'actual:'+JSON.stringify([g.assignment.tail||g.tail,g.assignment.id])===order.key:'uas:'+g.key===order.key);
+ let title;
+ if(sort==='TYPE')title=ivInvoiceTypeTag(first.d);
+ else title='<span>'+esc(g?.assignment?'TRIP '+g.assignment.id:g?.uas?'UAS TRIP '+g.uas:'TRIP 미확정')+'</span>'+(order.date?'<span class="iv-ledger-block-date">'+esc(order.date)+'</span>':'');
+ const head=document.createElement('div');head.className='iv-ledger-block-head';
+ head.innerHTML='<div class="iv-ledger-block-title">'+title+'<span class="iv-ledger-block-count">'+items.length.toLocaleString('ko-KR')+' Invoice</span></div><div class="iv-ledger-block-total">USD '+esc(ivUSD(sum)+(known.length<items.length?' + 미확정':''))+'</div>';
+ section.append(head);
+ for(const item of items)section.append(ivInvoiceCard(item.d,item.summary));
+ return section;
 }
 function ivFilteredDocs(){
  const status=byId('ivStatus').value,tail=byId('ivTail').value,type=byId('ivType').value,s=ivUpper(byId('ivSearch').value);
@@ -1265,7 +1465,7 @@ function ivInvoiceCard(d,summary){
   '<div class="iv-amount" data-col="급유 편차">'+ivAuditFuelSummary(a)+'</div><div data-col="정산 검토">'+ivAuditBadge(a)+'</div></summary><div class="iv-group-body"></div>';
  const body=node.lastElementChild;let built=false;
  const render=()=>{if(!built){ivBuildInvoiceDetail(body,d,summary);built=true;}};
- node.addEventListener('toggle',()=>{if(node.open){ivState.opened.add(key);render();}else if(node.isConnected)ivState.opened.delete(key);});
+ node.addEventListener('toggle',()=>{if(node.open){ivState.opened.add(key);render();}else if(node.isConnected)ivState.opened.delete(key);ivCacheSavePrefs();});
  if(ivState.opened.has(key)){node.open=true;render();}
  return node;
 }
@@ -1592,7 +1792,7 @@ function ivGroupCard(g){
  d.innerHTML='<summary><div><div class="iv-group-summary-id">'+esc(g.uas)+'</div><div class="small">'+esc(g.tail||'등록번호 미확인')+' · '+esc(g.start||'—')+' ~ '+esc(g.end||'—')+'</div></div><div class="iv-group-route"><b>'+esc(route)+'</b><div class="small">'+g.docs.size+' Invoice · '+g.rows.length+'행</div></div><span class="iv-label '+ivStatusClass(g)+'">'+esc(ivStatusLabel(g))+'</span><div class="iv-amount"><b>'+esc(ivUSD(money.known))+'</b><div class="small">USD'+(money.missing?' · '+money.missing+'건 미확정':'')+'</div></div></summary><div class="iv-group-body"></div>';
  const body=d.lastElementChild;let built=false;
  const render=()=>{if(!built){ivBuildDetail(body,g);built=true;}};
- d.addEventListener('toggle',()=>{if(d.open){ivState.opened.add(g.key);render();}else if(d.isConnected)ivState.opened.delete(g.key);});
+ d.addEventListener('toggle',()=>{if(d.open){ivState.opened.add(g.key);render();}else if(d.isConnected)ivState.opened.delete(g.key);ivCacheSavePrefs();});
  if(ivState.opened.has(g.key)){d.open=true;render();}
  return d;
 }
@@ -1690,6 +1890,7 @@ byId('ivRun').addEventListener('click',ivRun);
 byId('ivClear').addEventListener('click',ivReset);
 for(const id of ['ivView','ivStatus','ivTail','ivType','ivUnit','ivTolerance','ivReviewFilter','ivSort'])byId(id).addEventListener('change',()=>ivRender());
 let ivSearchTimer;byId('ivSearch').addEventListener('input',()=>{clearTimeout(ivSearchTimer);ivSearchTimer=setTimeout(()=>{ivRender();},180);});
+if(typeof window!=='undefined')window.addEventListener('pagehide',ivCacheSavePrefs);
 
 </script>
 <script src="https://bomi87.github.io/SK-Aviation-portal/common-auth.js?v=trip-history-v2" onerror="document.getElementById('authScreen').textContent='공통 인증 스크립트를 불러오지 못했습니다.'"></script>
