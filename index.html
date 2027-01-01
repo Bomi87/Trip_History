@@ -1268,7 +1268,7 @@ function ivFuelChargeTable(rows,assignedRows=new Set(),showInvoice=false){
 // Show the recorded departure LEG, including 0 and unavailable quantities, without inventing a charge.
 // Costs are assigned once to an actual LEG when airport/period evidence uniquely supports it.
 // Ground service at a visited airport is attached to the outgoing LEG; final arrivals use the incoming LEG.
-function ivLegNonFuel(t,rows,groups){
+function ivLegNonFuel(t,rows,groups,includeFuelFees=false){
  const legs=(t.legs||[]).filter(l=>l.actual),visits=[],byLeg=new Map(legs.map(l=>[l,[]])),unassigned=[];
  const bounds=(a,b)=>{a=ivDay(a);b=ivDay(b);return a&&b?(a<=b?[a,b]:[b,a]):[a||b,a||b];};
  const add=(leg,airport,iata,L,Z,kind)=>{visits.push({leg,airport:ivAirport(airport),iata:ivAirport(iata),periods:[L,Z],kind});};
@@ -1281,7 +1281,7 @@ function ivLegNonFuel(t,rows,groups){
   add(l,'','',bounds(l.depLocal,l.arrLocal),bounds(l.outUTC,l.inUTC),'FLIGHT');
  }
  const groupMap=new Map(groups.map(g=>[g.key,g]));
- for(const r of rows.filter(r=>r.type!=='FUEL').sort((a,b)=>a.row-b.row)){
+ for(const r of rows.filter(r=>r.type!=='FUEL'||includeFuelFees&&!ivIsSupply(r)).sort((a,b)=>a.row-b.row)){
   if(!r.validDate){unassigned.push({r,reason:'서비스 날짜 미확인'});continue;}
   const code=ivInvoiceAirport(r),generic=ivGenericAirport(code);
   const atAirport=visits.filter(v=>v.kind!=='FLIGHT'&&code&&(code===v.airport||code===v.iata));
@@ -1387,21 +1387,21 @@ function ivActualFuelTable(groups,d=null){
   const rows=d?d.rows.filter(r=>r.groupKey===g.key):g.rows;
   const dates=rows.filter(r=>r.validDate),start=dates.map(r=>r.start).sort()[0],end=dates.map(r=>r.end).sort().at(-1);
   const add=(t,confirmed)=>{
-   if(!selected.has(t.id))selected.set(t.id,{t,confirmed:false,rows:[],groups:new Map()});
+   if(!selected.has(t.id))selected.set(t.id,{t,confirmed:false,rows:[],groups:new Map(),candidateGroups:new Map()});
    const item=selected.get(t.id);item.confirmed=item.confirmed||confirmed;item.rows.push(...rows);
-   if(confirmed)item.groups.set(g.key,g);
+   if(confirmed)item.groups.set(g.key,g);else item.candidateGroups.set(g.key,g);
   };
   if(g.assignment)add(g.assignment,true);
   else if(ivState.analyzed&&ivKnownTail(g.tail)&&start&&end){
    for(const x of (g.matchItems||[]))if(ivOverlap(x.start,x.end,ivAdd(start,-1),ivAdd(end,1)))add(x.t,false);
   }
  }
- const headline='<h3>TRIP 전체 · 실제 급유량 및 비연료 비용</h3>';
+ const headline=d?'<h3>현재 Invoice · 관련 LEG 급유량 및 비연료 비용</h3>':'<h3>TRIP 전체 · 실제 급유량 및 비연료 비용</h3>';
  if(!selected.size)return headline+'<p class="hint">'+esc(ivState.analyzed?'해당 기간 실제 TRIP 급유 기록을 연결하지 못했습니다.':'실제 운항 자동 조회 후 급유 기록을 표시합니다.')+'</p>';
  const threshold=ivFuelTolerance();
  const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
- let content=headline+'<p class="iv-small">동일 TRIP에 연결된 모든 Invoice의 방문별 공급량 합계입니다. 날짜: LOCAL (UTC). Diff = Invoice USG − Log USG · LBS 환산: 1 USG = '+IV_LBS_PER_USG+' lbs · 편차율 = Diff ÷ Log USG × 100. 양수 편차 +'+esc(ivFmt(threshold))+'% 초과 시 빨간색(검토 우선), 음수 편차는 초록색(검토 우선 제외). 미청구/단위 미확인/중복·미확정은 0으로 간주하지 않습니다. 비연료 비용 금액을 클릭하면 항목별 상세가 열립니다. 공항·기간 기준 복수 LEG 후보는 별도 표기합니다.</p>';
- for(const {t,confirmed,rows,groups:tripGroups} of selected.values()){
+ let content=headline+'<p class="iv-small">'+(d?'현재 Invoice 서비스 항목과 연결된 LEG만 표시합니다. 급유량은 동일 방문의 연결된 공급 Invoice 합계, 비연료 비용은 현재 Invoice 기준입니다. ':'동일 TRIP에 연결된 모든 Invoice의 방문별 공급량 합계입니다. ')+'날짜: LOCAL (UTC). Diff = Invoice USG − Log USG · LBS 환산: 1 USG = '+IV_LBS_PER_USG+' lbs · 편차율 = Diff ÷ Log USG × 100. 양수 편차 +'+esc(ivFmt(threshold))+'% 초과 시 빨간색(검토 우선), 음수 편차는 초록색(검토 우선 제외). 미청구/단위 미확인/중복·미확정은 0으로 간주하지 않습니다. 비연료 비용 금액을 클릭하면 항목별 상세가 열립니다. 공항·기간 기준 복수 LEG 후보는 별도 표기합니다.</p>';
+ for(const {t,confirmed,rows,groups:tripGroups,candidateGroups} of selected.values()){
   if(confirmed)for(const g of ivState.matches.get(t.id)||[])tripGroups.set(g.key,g);
   const linkedGroups=[...tripGroups.values()],chargeRows=[...new Map(linkedGroups.flatMap(g=>g.rows).map(r=>[r.row,r])).values()];
   const links=new Map(),unassignedFuel=[];
@@ -1411,8 +1411,29 @@ function ivActualFuelTable(groups,d=null){
   }}
   const legs=(t.legs||[]).filter(l=>l.actual);
   const factVisits=new Map(ivFuelVisits({assignment:t,rows:[]}).visits.map(v=>[v.leg,v]));
-  const costs=confirmed?ivLegNonFuel(t,chargeRows,linkedGroups):{byLeg:new Map(),unassigned:[]};
-  const body=legs.map(l=>{
+  let visibleLegs=legs,costs={byLeg:new Map(),unassigned:[]},unassignedFeeCount=0;
+  if(d){
+   // Select only legs supported by the open invoice, not by other invoices of the trip.
+   // Keep the visit-wide fuel sum above for valid quantity reconciliation.
+   const ownRows=confirmed?chargeRows.filter(r=>r.doc===d.doc):rows;
+   const scopeGroups=confirmed?linkedGroups:[...candidateGroups.values()];
+   const scope=ivLegNonFuel(t,ownRows,scopeGroups,true),relevant=new Set();
+   for(const [leg,items] of scope.byLeg)if(items.length)relevant.add(leg);
+   if(confirmed){
+    for(const [leg,link] of links)if(link.rows.some(r=>r.doc===d.doc))relevant.add(leg);
+    costs={byLeg:new Map([...scope.byLeg].map(([leg,items])=>[leg,items.filter(x=>x.r.type!=='FUEL')])),unassigned:scope.unassigned.filter(x=>x.r.type!=='FUEL')};
+    unassignedFeeCount=scope.unassigned.filter(x=>x.r.type==='FUEL').length;
+   }else{
+    // In a candidate trip, use the same visit rules for reference rows; do not compute
+    // invoice totals or fuel variances on an unconfirmed trip.
+    for(const g of scopeGroups){
+     const f=ivFuelVisits({...g,assignment:t,rows:ownRows.filter(r=>r.groupKey===g.key)});
+     for(const v of f.visits)if(v.rows.length)relevant.add(v.leg);
+    }
+   }
+   visibleLegs=legs.filter(l=>relevant.has(l));
+  }else if(confirmed)costs=ivLegNonFuel(t,chargeRows,linkedGroups);
+  const body=visibleLegs.map(l=>{
    const linked=links.get(l),v=linked?.v||factVisits.get(l);
    const lbs=Number.isFinite(l.fuelUplift?.lbs)?Math.max(0,l.fuelUplift.lbs):null;
    const usg=Number.isFinite(l.fuelUplift?.usg)?Math.max(0,l.fuelUplift.usg):null;
@@ -1439,13 +1460,15 @@ function ivActualFuelTable(groups,d=null){
     ivFuelQtyCell(all.usg,qtyNote,'iv-amount',sourceTitle)+ivFuelDiffCell(delta,warn)+ivCell(percent===null?'—':signed(percent)+'%',tone)+
     ivNonFuelTotalCell(costs.byLeg.get(l)||[],d,t,l)+'</tr>';
   }).join('');
-  content+='<div class="iv-small" style="margin-top:10px"><b>'+esc(t.tail+' · '+t.id+' · '+(t.route||'—'))+'</b> <span class="iv-label '+(confirmed?'iv-ok':'iv-review')+'">'+(confirmed?'매칭된 실제 TRIP':'미확정 후보 TRIP')+'</span></div>'+
-   ivTable(['LEG','운항 구간','출발','도착','Log 급유량','Invoice USG','Diff','편차율','비연료 비용 (USD)'],body,'실제 운항 LEG 없음','iv-fuel-compare');
-  if(confirmed&&unassignedFuel.length){
+  content+='<div class="iv-small" style="margin-top:10px"><b>'+esc(t.tail+' · '+t.id+(d?'':' · '+(t.route||'—')))+'</b> <span class="iv-label '+(confirmed?'iv-ok':'iv-review')+'">'+(confirmed?'매칭된 실제 TRIP':'미확정 후보 TRIP')+'</span></div>';
+  if(visibleLegs.length||!d)content+=ivTable(['LEG','운항 구간','출발','도착','Log 급유량','Invoice USG','Diff','편차율','비연료 비용 (USD)'],body,'실제 운항 LEG 없음','iv-fuel-compare');
+  else content+='<p class="hint">현재 Invoice 서비스 항목에 특정할 수 있는 LEG가 없습니다. 아래 원본 청구 항목을 확인하세요.</p>';
+  if(!d&&confirmed&&unassignedFuel.length){
    const pending=[...new Map(unassignedFuel.map(x=>[x.r.row,x])).values()];
    content+='<details class="iv-docs"><summary>TRIP 공급량 매칭 미확정 '+pending.length+'행</summary>'+ivTable(['Invoice','공항','서비스 기간','원본 QTY','Amount USD','사유'],pending.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(r.airport||'—')+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join(''))+'</details>';
   }
   if(costs.unassigned.length)content+='<div class="iv-small" style="margin-top:7px">'+ivCostButton(costs.unassigned,d,t,null,'LEG 미확정 '+costs.unassigned.length+'행')+' · 공항별 합계에서 제외</div>';
+  if(unassignedFeeCount)content+='<p class="iv-small">FUEL 부대비용 '+unassignedFeeCount+'행 · 관련 LEG 미확정 (청구 항목은 위 FUEL 내역에 표시)</p>';
  }
  return content;
 }
