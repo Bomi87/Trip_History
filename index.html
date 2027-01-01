@@ -1814,8 +1814,8 @@ function ivLegNonFuel(t,rows,groups,includeFuelFees=false){
    }
    const within=d=>d&&d>=r.start&&d<=r.end;
    const utc=hits.filter(x=>within(x.utc)),local=hits.filter(x=>within(x.local));
-   const selected=utc.length?utc:local;
-   const reason='미국 국제선 '+(border==='IN'?'입국':border==='OUT'?'출국':'입·출국')+' · '+(utc.length?'UTC':'LOCAL')+' 서비스일';
+   const selected=local.length?local:utc;
+   const reason='미국 국제선 '+(border==='IN'?'입국':border==='OUT'?'출국':'입·출국')+' · '+(local.length?'LOCAL':'UTC')+' 서비스일';
    if(selected.length===1){const x=selected[0];byLeg.get(x.leg).push({r,reason,airport:x.airport,visitKind:x.visitKind});}
    else if(selected.length>1){unassigned.push({r,reason:reason+' · 복수 후보 (임의 배분하지 않음)',airport:selected[0].airport,relatedLegs:selected.map(x=>x.leg)});}
    else unassigned.push({r,reason:'미국 국제선 입·출국 서비스일 미확정'});
@@ -1827,8 +1827,8 @@ function ivLegNonFuel(t,rows,groups,includeFuelFees=false){
   const matches=(source,shift)=>source.filter(v=>v.periods.some(([a,b])=>ivOverlap(a,b,ivAdd(r.start,-shift),ivAdd(r.end,shift))));
   const distinct=xs=>[...new Set(xs.map(v=>v.leg))];
   const allGroup=groupMap.get(r.groupKey),allowShift=!!allGroup&&ivNoNeighborTrip(allGroup,r,t.id);
-  const exactUTC=r.type!=='FUEL'?atAirport.filter(v=>ivOverlap(...v.periods[1],r.start,r.end)):[];
-  const exact=exactUTC.length?exactUTC:matches(atAirport,0),genericExact=exact.length?[]:matches(prefix,0);
+  const exactLOCAL=r.type!=='FUEL'?atAirport.filter(v=>ivOverlap(...v.periods[0],r.start,r.end)):[];
+  const exact=exactLOCAL.length?exactLOCAL:matches(atAirport,0),genericExact=exact.length?[]:matches(prefix,0);
   const near=exact.length||genericExact.length||!allowShift?[]:matches(atAirport,1);
   const genericNear=exact.length||genericExact.length||near.length||!allowShift?[]:matches(prefix,1);
   let selected=exact.length?exact:genericExact.length?genericExact:near.length?near:genericNear;
