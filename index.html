@@ -1923,16 +1923,15 @@ function ivActualFuelTable(groups,d=null){
    content+='<details class="iv-docs"><summary>TRIP 공급량 매칭 미확정 '+pending.length+'행</summary>'+ivTable(['Invoice','공항','서비스 기간','원본 QTY','Amount USD','사유'],pending.map(({r,reason})=>'<tr>'+ivCell(r.doc)+ivCell(r.airport||'—')+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(ivFmt(r.qty)+(r.unit?' '+r.unit:''),'iv-amount')+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join(''))+'</details>';
   }
   if(costs.unassigned.length)content+='<div class="iv-small" style="margin-top:7px">'+ivCostButton(costs.unassigned,d,t,null,'LEG 미확정 '+costs.unassigned.length+'행')+' · 공항별 합계에서 제외</div>';
-  if(unassignedFeeCount)content+='<p class="iv-small">FUEL 부대비용 '+unassignedFeeCount+'행 · 관련 LEG 미확정 (청구 항목은 위 FUEL 내역에 표시)</p>';
+  if(unassignedFeeCount)content+='<p class="iv-small">FUEL 부대비용 '+unassignedFeeCount+'행 · 관련 LEG 미확정 (청구 항목은 아래 Invoice 항목별 상세에 표시)</p>';
  }
  return content;
 }
 
 function ivRenderInvoiceFuel(el,d,groups){
- const supply=d.rows.filter(ivIsSupply),f=ivInvoiceFuelData(d,groups);
- const assignedRows=new Set(f.visits.flatMap(x=>x.v.rows.filter(r=>r.doc===d.doc).map(r=>r.row)));
- const charges=ivFuelChargeTable(d.rows,assignedRows),actual=ivActualFuelTable(groups,d);
- el.innerHTML=charges+(supply.length||!f.excluded.length?'':'<p class="hint">현재 Invoice의 연료 공급량 청구 없음 · FUEL 부대비용 '+f.excluded.length+'행 (공급량 비교 제외)</p>')+actual;
+ const f=ivInvoiceFuelData(d,groups);
+ // Raw charges already appear in Invoice 항목별 상세. Only show the LEG comparison here.
+ el.innerHTML=ivActualFuelTable(groups,d);
  if(f.unassigned.length)el.insertAdjacentHTML('beforeend','<div class="iv-warnings">급유 방문 미확정 '+f.unassigned.length+'행 (비교 제외)</div>'+ivTable(['Excel 행','Invoice 공항 / 실제 공항','서비스 기간','Item Description','QTY','Amount USD','사유'],f.unassigned.map(({r,reason})=>'<tr>'+ivCell(r.row)+ivCell(ivInvoiceAirportLabel(r))+ivCell((r.start||r.rawStart||'—')+' ~ '+(r.end||r.rawEnd||'—'))+ivCell(r.description)+ivCell(ivFmt(r.qty))+ivCell(ivUSD(r.amount),'iv-amount')+ivCell(reason)+'</tr>').join('')));
 }
 function ivInvoiceMatchSummary(groups){
@@ -1959,7 +1958,7 @@ function ivBuildInvoiceDetail(body,d,summary){
  body.innerHTML='<div class="iv-kpis iv-settle-kpis"><div class="iv-kpi"><small>Invoice 총액 (USD)</small><b>'+esc(ivUSD(d.total))+'</b></div><div class="iv-kpi"><small>항목 금액 합계 (USD)</small><b>'+esc(ivUSD(d.lineSum)+(d.lineUnknown?' + 미확정':''))+'</b></div><div class="iv-kpi"><small>총액 − 항목 합계 (USD)</small><b>'+esc(ivUSD(delta))+'</b></div></div>'+
   ivInvoiceAuditDetail(d)+(notes.length?'<div class="iv-warnings">'+notes.map(esc).join('<br>')+'</div>':'')+
   (matchSummary?'<h3>실제 TRIP 매칭</h3>'+matchSummary:'')+'<h3>현재 Invoice · 비용 유형별 합계</h3>'+ivTable(['DOC ID','항목 수','Amount USD'],[...costs].sort().map(([k,x])=>'<tr>'+ivCell(k)+ivCell(x.n)+ivCell(ivUSD(x.sum)+(x.missing?' + 미확정':''),'iv-amount')+'</tr>').join(''),'데이터 없음','iv-cost-summary-table')+
-  (d.rows.some(r=>r.type==='FUEL')?'<h3>현재 Invoice · FUEL 청구</h3>':'')+'<div class="iv-invoice-fuel"></div>'+
+  '<div class="iv-invoice-fuel"></div>'+
   '<h3>Invoice 항목별 상세</h3><div class="iv-invoice-lines"></div>';
  const fuelEl=body.querySelector('.iv-invoice-fuel');if(fuelEl)ivRenderInvoiceFuel(fuelEl,d,groups);
  ivRenderLinePage(body.querySelector('.iv-invoice-lines'),{rows:d.rows},'ALL',1,mismatch);
