@@ -183,6 +183,16 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 .iv-group .iv-math-table th,.iv-group .iv-math-table td{ text-align:center;vertical-align:middle }
 .iv-group .iv-math-table th:nth-child(2),.iv-group .iv-math-table td:nth-child(2){text-align:left}
 .iv-audit-tag.iv-fuel-under{color:#287347}
+
+/* Expanded invoice: distinct from the aircraft-colored trip group. */
+.iv-ledger .iv-ledger-block .iv-invoice[open],
+.iv-ledger .iv-invoice[open]{
+  position:relative;
+  outline:2px solid #28639a;
+  outline-offset:-2px;
+  border-radius:8px;
+  overflow:hidden;
+}
 </style>
 </head>
 <body>
