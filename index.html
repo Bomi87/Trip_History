@@ -219,7 +219,7 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-wid
 </section>
 </div>
 <dialog id="ivCostDrawer" aria-labelledby="ivCostDrawerTitle" aria-describedby="ivCostDrawerSubtitle">
- <div class="iv-cost-drawer-head"><div><h2 id="ivCostDrawerTitle">비연료 비용 상세</h2><div id="ivCostDrawerSubtitle" class="iv-small"></div></div><button type="button" id="ivCostDrawerClose" aria-label="닫기">×</button></div>
+ <div class="iv-cost-drawer-head"><div><h2 id="ivCostDrawerTitle">비용 상세</h2><div id="ivCostDrawerSubtitle" class="iv-small"></div></div><button type="button" id="ivCostDrawerClose" aria-label="닫기">×</button></div>
  <div id="ivCostDrawerBody"></div>
 </dialog>
 </div>
@@ -1799,7 +1799,7 @@ function ivCostButton(items,d,t,leg,label){
  if(!items.length)return '<span class="iv-muted">—</span>';
  const key=String(++ivState.costSerial),total=ivCostTotal(items);
  ivState.costDetails.set(key,{items,d,t,leg,label});
- return '<button type="button" class="iv-cost-button" data-iv-cost="'+key+'" aria-haspopup="dialog" aria-label="'+esc(label+' 비연료 비용 '+total.label+' USD 상세')+'"><span class="iv-cost-code">'+esc(label)+'</span><span class="iv-cost-value">'+esc(total.label)+'</span><span class="iv-cost-arrow" aria-hidden="true">›</span></button>';
+ return '<button type="button" class="iv-cost-button" data-iv-cost="'+key+'" aria-haspopup="dialog" aria-label="'+esc(label+' 비용 '+total.label+' USD 상세')+'"><span class="iv-cost-code">'+esc(label)+'</span><span class="iv-cost-value">'+esc(total.label)+'</span><span class="iv-cost-arrow" aria-hidden="true">›</span></button>';
 }
 function ivNonFuelTotalCell(items,d,t,leg,related=[]){
  const text=ivRelatedVisitNote(related,'비용에 포함'),note=text?'<div class="iv-small">'+esc(text)+'</div>':'';
@@ -1829,7 +1829,7 @@ function ivCostDrawerMarkup(data){
     (r.vendor?'<div class="iv-cost-meta">'+esc(r.vendor)+'</div>':'')+
     '<div class="iv-cost-meta">'+esc(reason+(r.duplicate?' · 반복 확인':''))+'</div></div>').join('')+'</section>';
  }).join('');
- return {title:label+' · 비연료 비용 상세',subtitle:t.tail+' · '+t.id+(leg?' · LEG '+leg.no+' · '+(leg.dep||'—')+' → '+(leg.arr||'—'):' · LEG 미확정'),html:summary+groups};
+ return {title:label+' · 비용 상세',subtitle:t.tail+' · '+t.id+(leg?' · LEG '+leg.no+' · '+(leg.dep||'—')+' → '+(leg.arr||'—'):' · LEG 미확정'),html:summary+groups};
 }
 function ivCloseCostDrawer(){
  const drawer=byId('ivCostDrawer');
@@ -1867,7 +1867,7 @@ function ivActualFuelTable(groups,d=null){
  // Only compare quantities on invoices that actually bill fuel supply.
  // A fee-only FUEL invoice retains its itemized charges and related legs.
  const showFuel=!d||d.rows.some(ivIsSupply),showCosts=!d||d.rows.some(r=>r.type!=='FUEL');
- const headers=['LEG','운항 구간','출발','도착',...(showFuel?['Log 급유량','Invoice USG','Diff','편차율']:[]),...(showCosts?['비연료 비용 (USD)']:[])];
+ const headers=['LEG','운항 구간','출발','도착',...(showFuel?['Log 급유량','Invoice USG','Diff','편차율']:[]),...(showCosts?['비용 (USD)']:[])];
  const selected=new Map();
  for(const g of groups){
   const rows=d?d.rows.filter(r=>r.groupKey===g.key):g.rows;
@@ -1882,7 +1882,7 @@ function ivActualFuelTable(groups,d=null){
    for(const x of (g.matchItems||[]))if(ivOverlap(x.start,x.end,ivAdd(start,-1),ivAdd(end,1)))add(x.t,false);
   }
  }
- const headline=d?'<h3>현재 Invoice · 관련 LEG'+(showFuel&&showCosts?' 급유량 및 비연료 비용':showFuel?' 급유량 비교':showCosts?' 및 청구 비용':'')+'</h3>':'<h3>TRIP 전체 · 실제 급유량 및 비연료 비용</h3>';
+ const headline=d?'<h3>현재 Invoice · 관련 LEG'+(showFuel&&showCosts?' 급유량 및 비용':showFuel?' 급유량 비교':showCosts?' 및 청구 비용':'')+'</h3>':'<h3>TRIP 전체 · 실제 급유량 및 비용</h3>';
  if(!selected.size)return headline+'<p class="hint">'+esc(ivState.analyzed?'해당 기간 실제 TRIP 기록을 연결하지 못했습니다.':'실제 운항 자동 조회 후 표시합니다.')+'</p>';
  const threshold=ivFuelTolerance();
  const signed=n=>Number.isFinite(n)?(n>0?'+':'')+ivFmt(n):'—';
